@@ -1,8 +1,8 @@
-﻿// src/modules/pagosProveedores/PagosProveedores.jsx
+// src/modules/pagosProveedores/PagosProveedores.jsx
 import React, { useState, useEffect, useRef } from "react";
 import { CLIENTE } from "../../config/cliente.js";
 import Swal from "sweetalert2";
-import { Search, Save, Plus, FileText, Trash2, HandCoins } from 'lucide-react';
+import { Search, Save, Plus, FileText, Trash2, HandCoins, AlertTriangle } from 'lucide-react';
 import PagoProveedorHeader from "./PagoProveedorHeader";
 import PagoProveedorDetalle from "./PagoProveedorDetalle";
 import ModalBuscarPagosProveedores from "./ModalBuscarPagosProveedores";
@@ -17,7 +17,8 @@ import {
   generarPDFPagoProveedor,
   eliminarPagoProveedor,
   validarPagoProveedor,
-  calcularTotalPagoProveedor
+  calcularTotalPagoProveedor,
+  esPagoAnulado
 } from "../../services/pagosProveedores/pagosProveedoresService";
 
 function todayISODate() {
@@ -37,7 +38,8 @@ const defaultHeader = {
   trm: "",
   idMedioPago: "",
   costoTransferencia: 0,
-  observaciones: ""
+  observaciones: "",
+  anulado: 0
 };
 
 export default function PagosProveedores() {
@@ -47,7 +49,9 @@ export default function PagosProveedores() {
   const [datosSelect, setDatosSelect] = useState({ proveedores: [], mediosPago: [], monedas: [] });
   const [guardando, setGuardando] = useState(false);
   const [loadingDatos, setLoadingDatos] = useState(true);
-  const [menuCompacto, setMenuCompacto] = useState(false);
+  // El detalle compacto de la barra de acciones no tiene toggle en la UI:
+  // se mantiene la constante para no cambiar el layout actual.
+  const [menuCompacto] = useState(false);
   const [mostrarModalBuscar, setMostrarModalBuscar] = useState(false);
   const [mostrarModalCompras, setMostrarModalCompras] = useState(false);
   const [mostrarVisor, setMostrarVisor] = useState(false);
@@ -58,6 +62,9 @@ export default function PagosProveedores() {
     idProveedor: useRef(null),
     idMedioPago: useRef(null)
   };
+
+  // Un pago anulado solo se puede consultar: no se modifica ni se vuelve a anular.
+  const pagoAnulado = esPagoAnulado(header);
 
   // Cargar datos iniciales (proveedores, medios de pago, Ãºltimo nÃºmero)
   useEffect(() => {
@@ -147,7 +154,8 @@ export default function PagosProveedores() {
         trm: enc.trm || "",
         idMedioPago: String(enc.idMedioPago || ""),
         costoTransferencia: enc.costoTransferencia || 0,
-        observaciones: enc.observaciones || ""
+        observaciones: enc.observaciones || "",
+        anulado: esPagoAnulado(enc) ? 1 : 0
       });
       setComprasSeleccionadas(res.compras || []);
     } catch (err) {
@@ -158,6 +166,11 @@ export default function PagosProveedores() {
   };
 
   const handleSave = async () => {
+    if (pagoAnulado) {
+      Swal.fire("Pago anulado", "Este pago está anulado y no se puede modificar ni reactivar. Genere un pago nuevo.", "warning");
+      return;
+    }
+
     const { valido, errores } = validarPagoProveedor(
       { ...header, idProveedor: parseInt(header.idProveedor) || 0, idMedioPago: parseInt(header.idMedioPago) || 0 },
       comprasSeleccionadas
@@ -277,6 +290,11 @@ export default function PagosProveedores() {
   };
 
   const handleEliminar = async () => {
+    if (pagoAnulado) {
+      Swal.fire("Pago ya anulado", "Este pago ya está anulado.", "info");
+      return;
+    }
+
     if (!header.idPagoProveedor) {
       Swal.fire("Aviso", "No hay un pago para anular", "info");
       return;
@@ -339,12 +357,14 @@ export default function PagosProveedores() {
           </div>
           <div className="flex items-center gap-3 flex-shrink-0">
             <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              header.idPagoProveedor
-                ? 'bg-green-500/15 text-green-400 border-green-500/25'
-                : 'bg-amber-500/15 text-amber-400 border-amber-500/25'
+              pagoAnulado
+                ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                : header.idPagoProveedor
+                  ? 'bg-green-500/15 text-green-400 border-green-500/25'
+                  : 'bg-amber-500/15 text-amber-400 border-amber-500/25'
             }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${header.idPagoProveedor ? 'bg-green-400 animate-pulse' : 'bg-amber-400'}`} />
-              {header.idPagoProveedor ? 'Editando' : 'Nuevo'}
+              <span className={`w-1.5 h-1.5 rounded-full ${pagoAnulado ? 'bg-red-400' : header.idPagoProveedor ? 'bg-green-400 animate-pulse' : 'bg-amber-400'}`} />
+              {pagoAnulado ? 'ANULADO' : header.idPagoProveedor ? 'Editando' : 'Nuevo'}
             </div>
             <span className="text-slate-500 text-xs font-mono hidden sm:block">{header.numeroPago}</span>
           </div>
@@ -361,15 +381,18 @@ export default function PagosProveedores() {
             </button>
             <button
               onClick={handleSave}
-              disabled={guardando}
+              disabled={guardando || pagoAnulado}
+              title={pagoAnulado ? 'Pago anulado: solo consulta' : undefined}
               className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 transition-all duration-200 font-semibold text-sm flex-1 min-w-[85px] ${
-                guardando
+                guardando || pagoAnulado
                   ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
                   : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white shadow-md shadow-green-900/40'
               }`}
             >
               {guardando ? (
                 <><div className="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-slate-400 flex-shrink-0" /><span>Guardando...</span></>
+              ) : pagoAnulado ? (
+                <><AlertTriangle className="w-4 h-4 flex-shrink-0" /><span>Solo lectura</span></>
               ) : (
                 <><Save className="w-4 h-4 flex-shrink-0" /><span>{header.idPagoProveedor ? "Actualizar" : "Guardar"}</span></>
               )}
@@ -395,9 +418,10 @@ export default function PagosProveedores() {
             </button>
             <button
               onClick={handleEliminar}
-              disabled={!header.idPagoProveedor}
+              disabled={!header.idPagoProveedor || pagoAnulado}
+              title={pagoAnulado ? 'El pago ya está anulado' : undefined}
               className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 transition-all duration-200 font-semibold text-sm flex-1 min-w-[85px] ${
-                header.idPagoProveedor
+                header.idPagoProveedor && !pagoAnulado
                   ? 'bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white shadow-md shadow-red-900/40'
                   : 'bg-slate-700 text-slate-500 cursor-not-allowed'
               }`}
@@ -409,21 +433,44 @@ export default function PagosProveedores() {
         </div>
       </div>
 
-      {/* Formulario de encabezado */}
-      <PagoProveedorHeader
-        header={header}
-        onChange={handleHeaderChange}
-        proveedores={datosSelect.proveedores}
-        mediosPago={datosSelect.mediosPago}
-        monedas={datosSelect.monedas}
-        comprasSeleccionadas={comprasSeleccionadas}
-        onAbrirModalCompras={() => setMostrarModalCompras(true)}
-        onProveedorChange={handleProveedorChange}
-        inputRefs={headerRefs}
-      />
+      {/* Aviso de pago anulado: documento solo de consulta */}
+      {pagoAnulado && (
+        <div className="bg-red-50 border-l-4 border-red-500 rounded-lg p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+          <div className="text-sm text-red-800">
+            <p className="font-semibold">
+              Pago {header.numeroPago} ANULADO — solo consulta
+            </p>
+            <p className="text-red-700 mt-1">
+              Este pago no se puede modificar ni volver a anular, y <b>no se tiene en cuenta</b> en
+              los saldos ni en los informes (estado de cuenta del proveedor, compras con saldo,
+              consolidados). El PDF se puede imprimir con la marca de agua "ANULADO".
+            </p>
+          </div>
+        </div>
+      )}
 
-      {/* Tabla de compras seleccionadas */}
-      <PagoProveedorDetalle comprasSeleccionadas={comprasSeleccionadas} />
+      {/* Formulario y detalle (bloqueados si el pago está anulado) */}
+      <fieldset
+        disabled={pagoAnulado}
+        className="min-w-0 border-0 p-0 m-0 space-y-4 md:space-y-6"
+      >
+        <PagoProveedorHeader
+          header={header}
+          onChange={handleHeaderChange}
+          proveedores={datosSelect.proveedores}
+          mediosPago={datosSelect.mediosPago}
+          monedas={datosSelect.monedas}
+          comprasSeleccionadas={comprasSeleccionadas}
+          onAbrirModalCompras={() => setMostrarModalCompras(true)}
+          onProveedorChange={handleProveedorChange}
+          inputRefs={headerRefs}
+          soloLectura={pagoAnulado}
+        />
+
+        {/* Tabla de compras seleccionadas */}
+        <PagoProveedorDetalle comprasSeleccionadas={comprasSeleccionadas} />
+      </fieldset>
 
       {/* Modal de bÃºsqueda de pagos */}
       <ModalBuscarPagosProveedores

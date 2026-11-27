@@ -21,6 +21,87 @@ if (!function_exists('razon_social_columna_existe')) {
     function razon_social_de_pedido($enlace, $idEncabPedido): ?array { return null; }
     function razon_social_logo_absoluto($razonSocial): ?string { return null; }
 }
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
+
+// ============ INICIALES DE VARIEDADES PARA SURTIDOS (ASSORTED) ============
+// Regla de negocio solicitada: en empaques con varios productos, la línea
+// "Variet:" de la etiqueta muestra las iniciales de las variedades en lugar
+// de "ASSORTED":
+//   - Una sola palabra  → primeras 2 letras (Freedom → FR)
+//   - Varias palabras   → inicial de cada palabra separadas por punto (Rosa Freedom → R.F)
+
+/** strtoupper multibyte con fallback si mbstring no está disponible */
+function iniciales_strtoupper($texto)
+{
+    return function_exists('mb_strtoupper') ? mb_strtoupper($texto, 'UTF-8') : strtoupper($texto);
+}
+
+/** substr multibyte con fallback si mbstring no está disponible */
+function iniciales_substr($texto, $inicio, $longitud)
+{
+    return function_exists('mb_substr') ? mb_substr($texto, $inicio, $longitud, 'UTF-8') : substr($texto, $inicio, $longitud);
+}
+
+/**
+ * Iniciales de una variedad según la regla de negocio.
+ * @param string $nombre Nombre de la variedad
+ * @return string Iniciales (ej: "FR", "R.F")
+ */
+function iniciales_variedad($nombre)
+{
+    $nombre = trim((string)$nombre);
+    if ($nombre === '') return '';
+
+    $palabras = preg_split('/\s+/', $nombre);
+    if (count($palabras) === 1) {
+        return iniciales_strtoupper(iniciales_substr($nombre, 0, 2));
+    }
+
+    $iniciales = [];
+    foreach ($palabras as $palabra) {
+        if ($palabra === '') continue;
+        $iniciales[] = iniciales_strtoupper(iniciales_substr($palabra, 0, 1));
+    }
+    return implode('.', $iniciales);
+}
+
+/**
+ * Iniciales de todas las variedades de un empaque unidas por " / ".
+ * @param string $variedadesNombres Lista separada por comas (GROUP_CONCAT)
+ * @return string Ej: "FR / VE / R.F"
+ */
+function iniciales_variedades_empaque($variedadesNombres)
+{
+    if (empty($variedadesNombres)) return '';
+
+    $nombres = explode(',', (string)$variedadesNombres);
+    $iniciales = [];
+    foreach ($nombres as $nombre) {
+        $inicial = iniciales_variedad($nombre);
+        if ($inicial !== '' && !in_array($inicial, $iniciales, true)) {
+            $iniciales[] = $inicial;
+        }
+    }
+    return implode(' / ', $iniciales);
+}
 $enlace->set_charset("utf8mb4");
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -59,7 +140,8 @@ $sqlEncabezado = "SELECT
                     enc.PuertoSalida,
                     mon.Moneda AS moneda_pedido,
                     enc.TRM,
-                    DATE_FORMAT(enc.FechaEntrega, '%d-%b-%y') AS fecha_entrega
+                    DATE_FORMAT(enc.FechaEntrega, '%d-%b-%y') AS fecha_entrega,
+                    enc.Anulado AS pedido_anulado
                 FROM
                     SAS_EncabPedido enc 
                 INNER JOIN GEN_Clientes cli ON enc.IdCliente = cli.IdCliente
@@ -90,7 +172,8 @@ $stmtEncabezado->bind_result(
     $puerto_salida,
     $moneda_pedido,
     $trm,
-    $fecha_entrega
+    $fecha_entrega,
+    $pedido_anulado
 );
 
 if (!$stmtEncabezado->fetch()) {
@@ -194,6 +277,7 @@ while ($stmtDetalle->fetch()) {
         'po_empaque' => $po_empaque,
         'productos_nombres' => $productos_nombres,
         'variedades_nombres' => $variedades_nombres,
+        'variedades_iniciales' => iniciales_variedades_empaque($variedades_nombres),
         'num_productos_empaque' => $num_productos_empaque,
         'nombre_producto_ejemplo' => $nombre_producto_ejemplo,
         'nombre_variedad_ejemplo' => $nombre_variedad_ejemplo,
@@ -234,6 +318,8 @@ $logo_etiqueta     = razon_social_logo_absoluto($razonSocial) ?: EMPRESA_LOGO_PA
 // Clase PDF personalizada para etiquetas
 class PDF_Etiqueta extends FPDF
 {
+    use MarcaAnuladoPDF;
+
     private $current_box = 0;
     private $total_boxes = 0;
     private $empresa_data = [];
@@ -265,6 +351,10 @@ class PDF_Etiqueta extends FPDF
 
         // Margen pequeño
         $this->SetMargins(1, 1, 1);
+
+        // Marca de agua "ANULADO" al fondo de la etiqueta (si el pedido está anulado).
+        // El tamaño de fuente se ajusta solo al tamaño de la etiqueta (80x100 mm).
+        $this->marcaAguaAnulado();
 
         // ========== ENCABEZADO DE LA EMPRESA ==========
         $this->SetFont('Helvetica', 'B', 9);
@@ -382,7 +472,12 @@ class PDF_Etiqueta extends FPDF
         $this->SetFont('Helvetica', '', 8);
 
         if ($producto['num_productos_empaque'] > 1) {
-            $this->Cell(0, 4, 'ASSORTED', 0, 1, 'L');
+            // Surtido (varios productos): mostrar iniciales de las variedades
+            // que lo conforman (ej: "FR / VE / R.F") en lugar de "ASSORTED"
+            $iniciales_text = !empty($producto['variedades_iniciales'])
+                ? $producto['variedades_iniciales']
+                : 'ASSORTED';
+            $this->MultiCell(0, 4, utf8_decode((string)$iniciales_text), 0, 'L');
         } else {
             $variety_text = !empty($producto['nombre_variedad_ejemplo']) ?
                 $producto['nombre_variedad_ejemplo'] :
@@ -454,6 +549,7 @@ $pedido_data = [
 
 // Crear PDF
 $pdf = new PDF_Etiqueta('P', 'mm', array(80, 100));
+$pdf->setDocumentoAnulado($pedido_anulado);
 $pdf->SetMargins(1, 1, 1);
 $pdf->setDatos($empresa_data, $pedido_data, $total_piezas);
 

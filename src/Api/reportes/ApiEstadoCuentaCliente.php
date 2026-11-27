@@ -72,10 +72,13 @@ try {
                       AND dpr.Anulado = 0
                 ), 0) AS valorBase,
                 COALESCE((
-                    SELECT SUM(dp2.TallosDevolucion * dp2.Precio_Venta)
+                    SELECT SUM(dp2.TallosDevolucion * dp2.Precio_Venta
+                               + COALESCE(dp2.Flete, 0)
+                               + COALESCE(dp2.Fumigacion, 0)
+                               + COALESCE(dp2.Otros, 0))
                     FROM SAS_DetProducto dp2
                     WHERE dp2.IdEncabPedido = enc.IdEncabPedido
-                      AND dp2.TallosDevolucion > 0
+                      AND (dp2.TallosDevolucion > 0 OR dp2.Flete > 0 OR dp2.Fumigacion > 0 OR dp2.Otros > 0)
                       AND dp2.Anulado = 0
                 ), 0) AS valorDevolucion,
                 COALESCE((

@@ -3,6 +3,26 @@
 require_once __DIR__ . '/../config/empresa.php';
 require_once FPDF_PATH;
 require_once CONEXION_BD_PATH;
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
+
 $enlace->set_charset("utf8mb4");
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -44,7 +64,8 @@ $sqlEncabezado = "SELECT
                     ec.PO_Proveedor,
                     ec.Observaciones,
                     ec.FechaEntrega AS fecha_entrega_esperada,
-                    m.Moneda AS moneda
+                    m.Moneda AS moneda,
+                    ec.Anulado AS compra_anulada
                 FROM
                     SAS_EncabCompra ec
                 INNER JOIN GEN_Proveedores p ON ec.IdProveedor = p.IdProveedor
@@ -76,7 +97,8 @@ $stmtEncabezado->bind_result(
     $po_proveedor,
     $observaciones,
     $fecha_entrega_esperada,
-    $moneda
+    $moneda,
+    $compra_anulada
 );
 
 if (!$stmtEncabezado->fetch()) {
@@ -220,8 +242,11 @@ if (strlen($direccion_proveedor) > 55) {
 // Clase PDF personalizada para orden de compra
 class PDF_OrdenCompra extends FPDF
 {
+    use MarcaAnuladoPDF;
+
     function Header()
     {
+        $this->marcaAguaAnulado();
         global $numero_orden, $fecha_orden, $tipo_compra, $fecha_entrega_esperada;
         global $proveedor_nombre, $proveedor_nit, $direccion_linea1, $direccion_linea2;
         global $telefono_proveedor, $email_proveedor, $comprador_nombre, $po_proveedor;
@@ -373,6 +398,7 @@ class PDF_OrdenCompra extends FPDF
 
 // Crear PDF
 $pdf = new PDF_OrdenCompra('P', 'mm', 'Letter');
+$pdf->setDocumentoAnulado($compra_anulada);
 $pdf->SetMargins(10, 10, 10);
 $pdf->AliasNbPages();
 $pdf->AddPage();

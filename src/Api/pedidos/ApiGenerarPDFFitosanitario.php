@@ -21,6 +21,25 @@ if (!function_exists('razon_social_columna_existe')) {
     function razon_social_de_pedido($enlace, $idEncabPedido): ?array { return null; }
     function razon_social_logo_absoluto($razonSocial): ?string { return null; }
 }
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
 $enlace->set_charset("utf8mb4");
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -60,7 +79,8 @@ $sqlPedido = "SELECT
                 enc.AWB,
                 COALESCE(aer.NOMAEROLINEA, '') AS aerolinea,
                 COALESCE(age.NOMAGENCIA, '') AS agencia,
-                enc.PuertoSalida
+                enc.PuertoSalida,
+                enc.Anulado AS pedido_anulado
             FROM
                 SAS_EncabPedido enc 
             INNER JOIN GEN_Clientes cli ON enc.IdCliente = cli.IdCliente
@@ -91,7 +111,8 @@ $stmtPedido->bind_result(
     $awb,
     $aerolinea,
     $agencia,
-    $puerto_salida
+    $puerto_salida,
+    $pedido_anulado
 );
 
 if (!$stmtPedido->fetch()) {
@@ -185,8 +206,13 @@ $logo_fito      = razon_social_logo_absoluto($razonSocial) ?: EMPRESA_LOGO_PATH;
 // Clase PDF personalizada para fitosanitario
 class PDF_Fitosanitario extends FPDF
 {
+    use MarcaAnuladoPDF;
+
     function Header()
     {
+        // Marca de agua "ANULADO" al fondo de la página (si el pedido está anulado)
+        $this->marcaAguaAnulado();
+
         global $numero_fitosanitario, $fechaVigenciaInicial;
         global $nit_fito, $direccion_fito, $telefono_fito, $ciudad_fito, $logo_fito, $cultivo_registro_ica;
 
@@ -430,6 +456,7 @@ class PDF_Fitosanitario extends FPDF
 
 // Crear PDF
 $pdf = new PDF_Fitosanitario('P', 'mm', 'LETTER');
+$pdf->setDocumentoAnulado($pedido_anulado);
 $pdf->SetMargins(10, 10, 10);
 $pdf->AddPage();
 

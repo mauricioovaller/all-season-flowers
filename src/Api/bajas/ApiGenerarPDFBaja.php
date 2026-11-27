@@ -2,6 +2,26 @@
 require_once __DIR__ . '/../config/empresa.php';
 require_once FPDF_PATH;
 require_once CONEXION_BD_PATH;
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
+
 $enlace->set_charset("utf8mb4");
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -92,8 +112,11 @@ $fechaFormateada = date('d-M-y', strtotime($fecha));
 
 class PDF_Baja extends FPDF
 {
+    use MarcaAnuladoPDF;
+
     function Header()
     {
+        $this->marcaAguaAnulado();
         global $numero_baja, $fechaFormateada, $motivoGeneral, $quienAutoriza, $observaciones, $anulado;
 
         // Logo
@@ -201,6 +224,7 @@ class PDF_Baja extends FPDF
 }
 
 $pdf = new PDF_Baja('P', 'mm', 'Letter');
+$pdf->setDocumentoAnulado($anulado);
 $pdf->SetMargins(10, 10, 10);
 $pdf->AliasNbPages();
 $pdf->AddPage();

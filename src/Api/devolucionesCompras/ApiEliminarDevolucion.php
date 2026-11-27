@@ -47,9 +47,14 @@ try {
     }
     
     // 2. Eliminar los registros de devolución en el detalle (SAS_DetProductoCompra)
+    //    Se pone en cero todo, incluidos Flete, Fumigación y Otros, para que la
+    //    compra quede como si nunca hubiera tenido devolución.
     $sqlDetalle = "UPDATE SAS_DetProductoCompra SET 
-                   TallosDevolucion = NULL, 
-                   MotivoDevolucion = NULL 
+                   TallosDevolucion = 0,
+                   MotivoDevolucion = '',
+                   Flete = 0,
+                   Fumigacion = 0,
+                   Otros = 0
                    WHERE IdEncabCompra = ?";
     $stmtDetalle = $enlace->prepare($sqlDetalle);
     if (!$stmtDetalle) {

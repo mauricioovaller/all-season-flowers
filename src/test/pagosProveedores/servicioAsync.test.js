@@ -7,6 +7,7 @@ import {
   getPagoProveedorEspecifico,
   buscarPagosProveedores,
   eliminarPagoProveedor,
+  esPagoAnulado,
 } from "../../services/pagosProveedores/pagosProveedoresService";
 
 function mockFetch(body, ok = true, status = 200) {
@@ -162,6 +163,38 @@ describe("buscarPagosProveedores", () => {
     const res = await buscarPagosProveedores({});
     expect(res.success).toBe(false);
     expect(res.pagos).toEqual([]);
+  });
+});
+
+// ─── esPagoAnulado ────────────────────────────────────────────────────────────
+
+describe("esPagoAnulado", () => {
+  it("reconoce el pago anulado cuando anulado = 1", () => {
+    expect(esPagoAnulado({ anulado: 1 })).toBe(true);
+  });
+
+  it("reconoce el pago anulado cuando llega como texto", () => {
+    expect(esPagoAnulado({ anulado: "1" })).toBe(true);
+    expect(esPagoAnulado({ Anulado: "Anulado" })).toBe(true);
+    expect(esPagoAnulado({ Anulado: "SI" })).toBe(true);
+  });
+
+  it("reconoce el pago anulado cuando llega como booleano", () => {
+    expect(esPagoAnulado({ anulado: true })).toBe(true);
+  });
+
+  it("devuelve false para un pago activo", () => {
+    expect(esPagoAnulado({ anulado: 0 })).toBe(false);
+    expect(esPagoAnulado({ anulado: "0" })).toBe(false);
+    expect(esPagoAnulado({ anulado: false })).toBe(false);
+  });
+
+  it("devuelve false cuando no hay dato de anulación", () => {
+    expect(esPagoAnulado({})).toBe(false);
+    expect(esPagoAnulado({ anulado: "" })).toBe(false);
+    expect(esPagoAnulado({ anulado: null })).toBe(false);
+    expect(esPagoAnulado(null)).toBe(false);
+    expect(esPagoAnulado(undefined)).toBe(false);
   });
 });
 

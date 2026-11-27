@@ -96,7 +96,10 @@ try {
                   dpc.IdPredio,
                   pr.NombrePredio AS nombrePredio,
                   dpc.TallosDevolucion,
-                  dpc.MotivoDevolucion
+                  dpc.MotivoDevolucion,
+                  COALESCE(dpc.Flete, 0) AS Flete,
+                  COALESCE(dpc.Fumigacion, 0) AS Fumigacion,
+                  COALESCE(dpc.Otros, 0) AS Otros
                FROM SAS_DetProductoCompra dpc
                LEFT JOIN SAS_DetEmpaqueCompra ec ON dpc.IdDetEmpaque = ec.IdDetEmpaque
                LEFT JOIN GEN_Productos p ON dpc.IdProducto = p.IdProducto
@@ -118,7 +121,7 @@ try {
         $idDetProducto, $idProducto, $nombreProducto, $idVariedad, $nombreVariedad,
         $idGrado, $nombreGrado, $idUnidad, $nombreUnidad, $tallosRamo,
         $tallosComprados, $precioCompra, $idPredio, $nombrePredio,
-        $tallosDevolucion, $motivoDevolucion
+        $tallosDevolucion, $motivoDevolucion, $flete, $fumigacion, $otros
     );
 
     $detalles = [];
@@ -139,7 +142,10 @@ try {
             "idPredio" => $idPredio,
             "nombrePredio" => $nombrePredio,
             "tallosDevolucion" => $tallosDevolucion ?: 0,
-            "motivo" => $motivoDevolucion ?: ""
+            "motivo" => $motivoDevolucion ?: "",
+            "flete" => floatval($flete ?: 0),
+            "fumigacion" => floatval($fumigacion ?: 0),
+            "otros" => floatval($otros ?: 0)
         ];
     }
     $stmtDet->close();
@@ -148,6 +154,17 @@ try {
     $totalProductos = count($detalles);
     $totalTallosComprados = array_sum(array_column($detalles, "tallosComprados"));
     $totalTallosDevolucion = array_sum(array_column($detalles, "tallosDevolucion"));
+    $totalFlete = array_sum(array_column($detalles, "flete"));
+    $totalFumigacion = array_sum(array_column($detalles, "fumigacion"));
+    $totalOtros = array_sum(array_column($detalles, "otros"));
+
+    // Valor de la devolución: tallos × precio + Flete + Fumigación + Otros
+    $valorDevolucion = 0;
+    foreach ($detalles as $d) {
+        $valorDevolucion += ($d["tallosDevolucion"] * $d["precioCompra"])
+                          + $d["flete"] + $d["fumigacion"] + $d["otros"];
+    }
+    $valorDevolucion = round($valorDevolucion, 2);
 
     // 4. Respuesta exitosa
     http_response_code(200);
@@ -170,7 +187,11 @@ try {
         "totales" => [
             "totalProductos" => $totalProductos,
             "totalTallosComprados" => $totalTallosComprados,
-            "totalTallosDevolucion" => $totalTallosDevolucion
+            "totalTallosDevolucion" => $totalTallosDevolucion,
+            "totalFlete" => round($totalFlete, 2),
+            "totalFumigacion" => round($totalFumigacion, 2),
+            "totalOtros" => round($totalOtros, 2),
+            "valorDevolucion" => $valorDevolucion
         ]
     ]);
 

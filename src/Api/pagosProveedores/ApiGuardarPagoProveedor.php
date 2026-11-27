@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // src/Api/pagosProveedores/ApiGuardarPagoProveedor.php
 header("Content-Type: application/json");
 
@@ -53,6 +53,26 @@ if ($valorTotalPago <= 0) {
 $enlace->begin_transaction();
 
 try {
+    // Un pago ANULADO es solo de consulta: no se puede modificar ni reactivar.
+    if ($idEncabPagoProveedor > 0) {
+        $sqlAnulado = "SELECT Anulado FROM SAS_EncabPagoProveedor WHERE IdEncabPagoProveedor = ? LIMIT 1";
+        $stmtAnulado = $enlace->prepare($sqlAnulado);
+        if (!$stmtAnulado) throw new Exception("Error preparando verificación de anulación: " . $enlace->error);
+        $stmtAnulado->bind_param("i", $idEncabPagoProveedor);
+        $stmtAnulado->execute();
+        $stmtAnulado->bind_result($pagoAnulado);
+        $existePago = $stmtAnulado->fetch();
+        $stmtAnulado->close();
+
+        if (!$existePago) {
+            throw new Exception("El pago indicado no existe");
+        }
+        if (intval($pagoAnulado) === 1) {
+            $numPagoAnulado = "PAG-PROV-" . str_pad($idEncabPagoProveedor, 6, "0", STR_PAD_LEFT);
+            throw new Exception("El pago $numPagoAnulado está anulado y no se puede modificar. Genere un pago nuevo.");
+        }
+    }
+
     // Validar saldo disponible por cada compra
     $idLegacyActualizados = [];
 
@@ -102,12 +122,18 @@ try {
                 SELECT
                     COALESCE((SELECT SUM(dc.Tallos_Ramo * dc.Ramos_Caja * dc.Precio_Compra)
                               FROM SAS_DetProductoCompra dc WHERE dc.IdEncabCompra = ?), 0)
-                    - COALESCE((SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra)
+                    - COALESCE((SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra
+                                          + COALESCE(dc2.Flete, 0)
+                                          + COALESCE(dc2.Fumigacion, 0)
+                                          + COALESCE(dc2.Otros, 0))
                                 FROM SAS_DetProductoCompra dc2
-                                WHERE dc2.IdEncabCompra = ? AND dc2.TallosDevolucion > 0), 0)
+                                WHERE dc2.IdEncabCompra = ?
+                                  AND (dc2.TallosDevolucion > 0 OR dc2.Flete > 0 OR dc2.Fumigacion > 0 OR dc2.Otros > 0)), 0)
                     - COALESCE((SELECT SUM(dpp.ValorPago)
                                 FROM SAS_DetPagoProveedor dpp
-                                WHERE dpp.IdEncabCompra = ? AND dpp.Anulado = 0
+                                INNER JOIN SAS_EncabPagoProveedor epp
+                                        ON epp.IdEncabPagoProveedor = dpp.IdEncabPagoProveedor
+                                WHERE dpp.IdEncabCompra = ? AND dpp.Anulado = 0 AND epp.Anulado = 0
                                 AND dpp.IdEncabPagoProveedor != ?), 0)
                     as saldo
             ";
@@ -209,8 +235,11 @@ try {
             SET leg.Pago = COALESCE((
                 SELECT SUM(dpp.ValorPago)
                 FROM SAS_DetPagoProveedor dpp
+                INNER JOIN SAS_EncabPagoProveedor epp
+                        ON epp.IdEncabPagoProveedor = dpp.IdEncabPagoProveedor
                 WHERE dpp.IdEncabCompra = (-leg.IdLegacyMovimiento)
                   AND dpp.Anulado = 0
+                  AND epp.Anulado = 0
             ), 0)
             WHERE leg.IdLegacyMovimiento = ?";
         $stmtRecalc = $enlace->prepare($sqlRecalcPago);

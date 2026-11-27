@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // src/Api/pagosProveedores/ApiGenerarPDFPagoProveedor.php
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: POST");
@@ -7,6 +7,25 @@ header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers
 require_once __DIR__ . '/../config/empresa.php';
 require_once CONEXION_BD_PATH;
 require_once FPDF_PATH;
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header("Content-Type: application/json");
@@ -27,6 +46,18 @@ if (!$data || !isset($data['idPagoProveedor'])) {
 
 $idPagoProveedor = intval($data['idPagoProveedor']);
 
+// Subclase de FPDF para poder aplicar la marca de agua "ANULADO" al inicio de
+// cada página (Header() se ejecuta dentro de AddPage(), antes del contenido).
+class PDF_PagoProveedor extends FPDF
+{
+    use MarcaAnuladoPDF;
+
+    function Header()
+    {
+        $this->marcaAguaAnulado();
+    }
+}
+
 try {
     // Obtener encabezado del pago
     $queryEncabezado = "
@@ -39,6 +70,7 @@ try {
             pp.MedioPago,
             mp.Medio as medioPago,
             pp.Observaciones,
+            pp.Anulado,
             p.Proveedor as proveedor,
             m.Moneda as moneda
         FROM SAS_EncabPagoProveedor pp
@@ -65,6 +97,7 @@ try {
         $encIdMedioPago,
         $encMedioPago,
         $encObservaciones,
+        $encAnulado,
         $encProveedor,
         $encMoneda
     );
@@ -98,10 +131,13 @@ try {
                 WHERE dc.IdEncabCompra = ec.IdEncabCompra
             ), (SELECT leg.Valor FROM SAS_LegacyMovimientos leg WHERE leg.Tipo='P' AND leg.IdLegacyMovimiento = ABS(dpp.IdEncabCompra) LIMIT 1)) as totalCompra,
             COALESCE((
-                SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra)
+                SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra
+                           + COALESCE(dc2.Flete, 0)
+                           + COALESCE(dc2.Fumigacion, 0)
+                           + COALESCE(dc2.Otros, 0))
                 FROM SAS_DetProductoCompra dc2
                 WHERE dc2.IdEncabCompra = ec.IdEncabCompra
-                AND dc2.TallosDevolucion > 0
+                AND (dc2.TallosDevolucion > 0 OR dc2.Flete > 0 OR dc2.Fumigacion > 0 OR dc2.Otros > 0)
             ), 0) as totalDevolucion
         FROM SAS_DetPagoProveedor dpp
         LEFT JOIN SAS_EncabCompra ec ON dpp.IdEncabCompra = ec.IdEncabCompra
@@ -144,7 +180,8 @@ try {
     // Generar PDF con FPDF
     header("Content-Type: application/pdf");
 
-    $pdf = new FPDF('P', 'mm', 'Letter');
+    $pdf = new PDF_PagoProveedor('P', 'mm', 'Letter');
+    $pdf->setDocumentoAnulado($encAnulado); // 1 = pago anulado -> marca de agua
     $pdf->AddPage();
     $pdf->SetMargins(12, 10, 12);
     $pdf->SetAutoPageBreak(true, 20);

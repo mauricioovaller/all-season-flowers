@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Swal from "sweetalert2";
 import { getDatosSelectCompras } from "../../services/compras/comprasService";
-import { buscarPagosProveedores, getMediosPago } from "../../services/pagosProveedores/pagosProveedoresService";
+import { buscarPagosProveedores, getMediosPago, esPagoAnulado } from "../../services/pagosProveedores/pagosProveedoresService";
 
 const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => {
   const [filtros, setFiltros] = useState({
@@ -10,7 +10,8 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
     idProveedor: "",
     fechaDesde: "",
     fechaHasta: "",
-    idMedioPago: ""
+    idMedioPago: "",
+    estado: ""
   });
 
   const [pagos, setPagos] = useState([]);
@@ -91,7 +92,8 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
       idProveedor: "",
       fechaDesde: "",
       fechaHasta: "",
-      idMedioPago: ""
+      idMedioPago: "",
+      estado: ""
     });
   };
 
@@ -211,6 +213,22 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
                   ))}
                 </select>
               </div>
+
+              {/* Estado */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Estado
+                </label>
+                <select
+                  value={filtros.estado}
+                  onChange={(e) => handleFiltroChange("estado", e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="">Todos los estados</option>
+                  <option value="activos">Solo activos</option>
+                  <option value="anulados">Solo anulados</option>
+                </select>
+              </div>
             </div>
 
             {/* Botones de acción */}
@@ -285,9 +303,19 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {pagos.map((pago) => (
-                      <tr key={pago.idPagoProveedor} className="hover:bg-gray-50">
+                      <tr
+                        key={pago.idPagoProveedor}
+                        className={`hover:bg-gray-50 ${esPagoAnulado(pago) ? 'bg-red-50' : ''}`}
+                      >
                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                          {pago.numeroPago}
+                          <span className={esPagoAnulado(pago) ? 'text-gray-400 line-through' : ''}>
+                            {pago.numeroPago}
+                          </span>
+                          {esPagoAnulado(pago) && (
+                            <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-300">
+                              ANULADO
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                           {new Date(pago.fechaPago + 'T00:00:00').toLocaleDateString('es-CO')}
@@ -309,7 +337,7 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
                             onClick={() => handleSeleccionar(pago)}
                             className="text-blue-600 hover:text-blue-900"
                           >
-                            Seleccionar
+                            {esPagoAnulado(pago) ? "Consultar" : "Seleccionar"}
                           </button>
                         </td>
                       </tr>
@@ -325,6 +353,11 @@ const ModalBuscarPagosProveedores = ({ isOpen, onClose, onSeleccionarPago }) => 
             <div className="flex justify-between items-center">
               <div className="text-sm text-gray-500">
                 {pagos.length > 0 && `Mostrando ${pagos.length} pagos`}
+                {pagos.some(esPagoAnulado) && (
+                  <span className="ml-2 text-red-600">
+                    (los pagos anulados se abren en modo solo consulta)
+                  </span>
+                )}
               </div>
               <button
                 onClick={onClose}

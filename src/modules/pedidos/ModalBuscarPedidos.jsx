@@ -7,7 +7,9 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
     filtroNumero: "",
     filtroCliente: "",
     filtroFecha: "",
-    filtroEstado: "todos"
+    filtroEstado: "todos",
+    filtroAgencia: "",
+    filtroFactura: ""
   });
 
   const [pedidos, setPedidos] = useState([]);
@@ -70,7 +72,9 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
       filtroNumero: "",
       filtroCliente: "",
       filtroFecha: "",
-      filtroEstado: "todos"
+      filtroEstado: "todos",
+      filtroAgencia: "",
+      filtroFactura: ""
     });
     setPaginaActual(1);
   };
@@ -94,13 +98,24 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
     return fecha.toLocaleDateString('es-CO');
   };
 
-  // Formatear moneda
-  const formatMoneda = (valor) => {
-    return new Intl.NumberFormat('es-CO', {
-      style: 'currency',
-      currency: 'COP',
-      minimumFractionDigits: 0
-    }).format(valor || 0);
+  // Línea secundaria compacta: datos separados por "·" sin etiquetas
+  const lineaSecundaria = (pedido) => {
+    const partes = [
+      pedido.cliente,
+      formatFecha(pedido.fechaEntrega),
+      pedido.agencia || "Sin agencia",
+      formatFactura(pedido.factura),
+      pedido.purchaseOrder,
+    ].filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
+    return partes.join(" · ");
+  };
+
+  // Formatear número de factura (FACT-000123) o "Sin factura" si no tiene
+  const formatFactura = (factura) => {
+    if (!factura && factura !== 0) return "Sin factura";
+    const numero = parseInt(factura, 10);
+    if (!numero || numero <= 0) return "Sin factura";
+    return `FACT-${String(numero).padStart(6, "0")}`;
   };
 
   if (!isOpen) return null;
@@ -121,7 +136,7 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
           </div>
 
           {/* Filtros */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Número Pedido
@@ -176,6 +191,32 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
                 <option value="Cancelado">Cancelado</option>
               </select>
             </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Agencia
+              </label>
+              <input
+                type="text"
+                value={filtros.filtroAgencia}
+                onChange={(e) => handleFiltroChange("filtroAgencia", e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+                placeholder="Nombre de la agencia"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Número Factura
+              </label>
+              <input
+                type="text"
+                value={filtros.filtroFactura}
+                onChange={(e) => handleFiltroChange("filtroFactura", e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+                placeholder="FACT-000123 o 123"
+              />
+            </div>
           </div>
 
           {/* Botones de acción filtros */}
@@ -228,78 +269,49 @@ export default function ModalBuscarPedidos({ isOpen, onClose, onSeleccionarPedid
               <p className="text-sm text-gray-500 mt-1">Intenta con otros filtros de búsqueda</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {pedidos.map((pedido) => (
                 <div
                   key={pedido.idPedido}
-                  className={`border rounded-lg p-4 hover:bg-gray-50 transition cursor-pointer ${pedido.anulado ? 'opacity-60' : ''}`}
+                  className={`border rounded-lg px-3 py-2 hover:bg-gray-50 transition cursor-pointer ${pedido.anulado ? 'opacity-60' : ''}`}
                   onClick={() => handleSeleccionar(pedido)}
                 >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-bold text-lg text-gray-800">
-                          {pedido.numeroPedido || `PED-${String(pedido.idPedido).padStart(6, '0')}`}
-                        </span>
-                        <span className={`text-xs px-2 py-1 rounded-full ${pedido.estado === 'Completado' ? 'bg-green-100 text-green-800' :
-                            pedido.estado === 'En Proceso' ? 'bg-yellow-100 text-yellow-800' :
-                              pedido.estado === 'Cancelado' ? 'bg-red-100 text-red-800' :
-                                'bg-blue-100 text-blue-800'
-                          }`}>
-                          {pedido.estado || 'Pendiente'}
-                        </span>
-                        {pedido.anulado && (
-                          <span className="text-xs px-2 py-1 rounded-full bg-red-600 text-white font-semibold">
-                            ANULADO
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                        <div>
-                          <span className="text-gray-500">Cliente:</span>
-                          <p className="font-medium">{pedido.cliente}</p>
-                        </div>
-                        <div>
-                          <span className="text-gray-500">Ejecutivo:</span>
-                          <p className="font-medium">{pedido.ejecutivo || 'No asignado'}</p>
-                        </div>
-                        <div>
-                          <span className="text-gray-500">F. Solicitud:</span>
-                          <p className="font-medium">{formatFecha(pedido.fechaSolicitud)}</p>
-                        </div>
-                        <div>
-                          <span className="text-gray-500">F. Entrega:</span>
-                          <p className="font-medium">{formatFecha(pedido.fechaEntrega)}</p>
-                        </div>
-                      </div>
-                      {pedido.purchaseOrder && (
-                        <div className="mt-2">
-                          <span className="text-gray-500">PO Cliente:</span>
-                          <p className="font-medium">{pedido.purchaseOrder}</p>
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-green-600">
-                        {formatMoneda(pedido.valorTotal)}
-                      </div>
-                      <button
-                        className="mt-2 bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700 transition"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSeleccionar(pedido);
-                        }}
-                      >
-                        Seleccionar
-                      </button>
-                      <button
-                        className="mt-2 ml-2 bg-amber-600 text-white px-3 py-1 rounded text-sm hover:bg-amber-700 transition"
-                        onClick={(e) => handleDuplicar(pedido, e)}
-                        title="Duplicar pedido como nuevo"
-                      >
-                        Duplicar
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-gray-800 whitespace-nowrap">
+                      {pedido.numeroPedido || `PED-${String(pedido.idPedido).padStart(6, '0')}`}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${pedido.estado === 'Completado' ? 'bg-green-100 text-green-800' :
+                        pedido.estado === 'En Proceso' ? 'bg-yellow-100 text-yellow-800' :
+                          pedido.estado === 'Cancelado' ? 'bg-red-100 text-red-800' :
+                            'bg-blue-100 text-blue-800'
+                      }`}>
+                      {pedido.estado || 'Pendiente'}
+                    </span>
+                    {pedido.anulado && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-red-600 text-white font-semibold whitespace-nowrap">
+                        ANULADO
+                      </span>
+                    )}
+                    <div className="flex-1" />
+                    <button
+                      className="bg-blue-600 text-white px-2.5 py-1 rounded text-xs hover:bg-blue-700 transition whitespace-nowrap"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSeleccionar(pedido);
+                      }}
+                    >
+                      Seleccionar
+                    </button>
+                    <button
+                      className="bg-amber-600 text-white px-2.5 py-1 rounded text-xs hover:bg-amber-700 transition whitespace-nowrap"
+                      onClick={(e) => handleDuplicar(pedido, e)}
+                      title="Duplicar pedido como nuevo"
+                    >
+                      Duplicar
+                    </button>
+                  </div>
+                  <div className="mt-1 text-xs text-gray-600 truncate" title={lineaSecundaria(pedido)}>
+                    {lineaSecundaria(pedido)}
                   </div>
                 </div>
               ))}

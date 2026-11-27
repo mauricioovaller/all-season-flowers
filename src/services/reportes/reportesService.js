@@ -359,3 +359,45 @@ export async function getSolicitudMuiscas(filtros = {}) {
     };
   }
 }
+
+/**
+ * Reporte de documentos (pedidos y compras) con precios que NO concuerdan con
+ * la moneda del encabezado, o que mezclan dos escalas de precio en el detalle.
+ * El backend envía los conteos por escala (nBajos / nAltos) y las líneas
+ * "ofensivas"; la clasificación fina se hace en el frontend con
+ * `utils/monedaPrecios.js` (misma regla que el aviso de los formularios).
+ *
+ * @param {Object} filtros - { fechaInicio, fechaFin, tipo, umbralBajo, umbralAlto }
+ * @returns {Promise<Object>} { success, umbrales, documentos, totales }
+ */
+export async function getInconsistenciasMonedaPrecios(filtros = {}) {
+  try {
+    const res = await fetch(`${API_URL}/ApiInconsistenciasMonedaPrecios.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(filtros),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Error HTTP: ${res.status}`);
+    }
+
+    const data = await res.json();
+
+    if (!data.success) {
+      throw new Error(data.message || "Error al obtener el reporte de inconsistencias");
+    }
+
+    return data;
+  } catch (err) {
+    console.error("Error al obtener inconsistencias moneda/precios:", err);
+    return {
+      success: false,
+      umbrales: { bajo: 10, alto: 50 },
+      documentos: [],
+      totales: { documentos: 0, pedidos: 0, compras: 0, lineas: 0 },
+      truncado: false,
+      message: err.message,
+    };
+  }
+}

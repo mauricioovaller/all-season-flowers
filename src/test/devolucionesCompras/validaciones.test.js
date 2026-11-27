@@ -70,6 +70,55 @@ describe("calcularTotalesDevolucionCompra", () => {
     expect(resultado.valorDevolucion).toBe(0);
     expect(resultado.totalTallosDevolucion).toBe(0);
   });
+
+  it("suma Flete, Fumigación y Otros al valor de la devolución", () => {
+    const detalles = [
+      {
+        idDetProducto: 1,
+        tallosDevolucion: 10,
+        precioCompra: 1000, // 10.000
+        flete: 150,
+        fumigacion: 50,
+        otros: 25,
+      },
+    ];
+    const resultado = calcularTotalesDevolucionCompra(detalles);
+    expect(resultado.valorDevolucion).toBe(10225);
+    expect(resultado.totalFlete).toBe(150);
+    expect(resultado.totalFumigacion).toBe(50);
+    expect(resultado.totalOtros).toBe(25);
+  });
+
+  it("acumula los conceptos de varias líneas en sus totales", () => {
+    const detalles = [
+      { idDetProducto: 1, tallosDevolucion: 10, precioCompra: 1000, flete: 100, fumigacion: 10, otros: 5 },
+      { idDetProducto: 2, tallosDevolucion: 5, precioCompra: 2000, flete: 50, fumigacion: 20, otros: 0 },
+    ];
+    const resultado = calcularTotalesDevolucionCompra(detalles);
+    expect(resultado.totalFlete).toBe(150);
+    expect(resultado.totalFumigacion).toBe(30);
+    expect(resultado.totalOtros).toBe(5);
+    // 10.000 + 100 + 10 + 5 + 10.000 + 50 + 20 + 0
+    expect(resultado.valorDevolucion).toBe(20185);
+  });
+
+  it("acepta conceptos como texto mientras el usuario escribe (decimales)", () => {
+    const resultado = calcularTotalesDevolucionCompra([
+      {
+        idDetProducto: 1,
+        tallosDevolucion: "10",
+        precioCompra: "1000",
+        flete: "150.5",
+        fumigacion: "",
+        otros: "25.25",
+      },
+    ]);
+    expect(resultado.totalFlete).toBe(150.5);
+    expect(resultado.totalFumigacion).toBe(0);
+    expect(resultado.totalOtros).toBe(25.25);
+    // 10.000 + 150,5 + 0 + 25,25
+    expect(resultado.valorDevolucion).toBe(10175.75);
+  });
 });
 
 // ─── validarDevolucionCompra ──────────────────────────────────────────────────
@@ -142,5 +191,52 @@ describe("validarDevolucionCompra — validaciones de detalles", () => {
       detalles,
     });
     expect(resultado.valido).toBe(true);
+  });
+});
+
+describe("validarDevolucionCompra — conceptos Flete / Fumigación / Otros", () => {
+  it("acepta una línea con conceptos y sin tallos si otra línea tiene tallos", () => {
+    const detalles = [
+      { idDetProducto: 1, tallosDevolucion: 10, precioCompra: 1000 },
+      { idDetProducto: 2, tallosDevolucion: 0, flete: 250, fumigacion: 80, otros: 20 },
+    ];
+    const resultado = validarDevolucionCompra({
+      ...devolucionValida,
+      detalles,
+    });
+    expect(resultado.valido).toBe(true);
+  });
+
+  it("es válida con conceptos positivos", () => {
+    const detalles = [
+      { idDetProducto: 1, tallosDevolucion: 10, precioCompra: 1000, flete: 150, fumigacion: 50, otros: 10 },
+    ];
+    const resultado = validarDevolucionCompra({
+      ...devolucionValida,
+      detalles,
+    });
+    expect(resultado.valido).toBe(true);
+  });
+
+  it("rechaza conceptos negativos", () => {
+    const detalles = [
+      { idDetProducto: 1, tallosDevolucion: 10, precioCompra: 1000, flete: -1 },
+    ];
+    const { errores } = validarDevolucionCompra({
+      ...devolucionValida,
+      detalles,
+    });
+    expect(errores.some((e) => e.toLowerCase().includes("negativos"))).toBe(true);
+  });
+
+  it("rechaza tallos mayores a los comprados", () => {
+    const detalles = [
+      { idDetProducto: 1, tallosDevolucion: 15, tallosComprados: 10, precioCompra: 1000 },
+    ];
+    const { errores } = validarDevolucionCompra({
+      ...devolucionValida,
+      detalles,
+    });
+    expect(errores.some((e) => e.toLowerCase().includes("exceder"))).toBe(true);
   });
 });

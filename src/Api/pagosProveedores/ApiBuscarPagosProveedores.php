@@ -21,15 +21,29 @@ $filtros = $data ?? [];
 
 try {
     // Construir consulta dinámica con filtros
-    $whereConditions = ["pp.Anulado = 0"];
+    // Los pagos ANULADOS también se devuelven (marcados con anulado = 1) para
+    // poder consultarlos desde el módulo: se cargan en modo solo lectura.
+    $whereConditions = [];
     $params = [];
     $types = "";
 
+    // Filtro por estado: 'activos' | 'anulados' | '' (por defecto: todos)
+    $estadoFiltro = isset($filtros['estado']) ? strtolower(trim((string)$filtros['estado'])) : "";
+    if ($estadoFiltro === "activos") {
+        $whereConditions[] = "pp.Anulado = 0";
+    } elseif ($estadoFiltro === "anulados") {
+        $whereConditions[] = "pp.Anulado = 1";
+    }
+
     // Filtro por número de pago (IdEncabPagoProveedor)
+    // Acepta "PAG-PROV-000001", "1" o cualquier texto que contenga el número.
     if (!empty($filtros['numeroPago'])) {
-        $whereConditions[] = "pp.IdEncabPagoProveedor = ?";
-        $params[] = intval($filtros['numeroPago']);
-        $types .= "i";
+        $soloDigitos = preg_replace('/\D+/', '', (string)$filtros['numeroPago']);
+        if ($soloDigitos !== "") {
+            $whereConditions[] = "pp.IdEncabPagoProveedor = ?";
+            $params[] = intval($soloDigitos);
+            $types .= "i";
+        }
     }
 
     // Filtro por proveedor
@@ -60,7 +74,7 @@ try {
         $types .= "i";
     }
 
-    $whereClause = implode(" AND ", $whereConditions);
+    $whereClause = !empty($whereConditions) ? implode(" AND ", $whereConditions) : "1=1";
 
     // Consulta principal
     $query = "
@@ -143,7 +157,7 @@ try {
             'medioPago' => $medioPago,
             'valorPago' => floatval($valorPago),
             'observaciones' => $observaciones,
-            'anulado' => $anulado
+            'anulado' => intval($anulado)
         ];
     }
 

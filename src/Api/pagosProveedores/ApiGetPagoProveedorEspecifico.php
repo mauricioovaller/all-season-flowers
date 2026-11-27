@@ -115,9 +115,13 @@ try {
                 (SELECT leg.Valor FROM SAS_LegacyMovimientos leg WHERE leg.Tipo='P' AND leg.IdLegacyMovimiento = ABS(dpp.IdEncabCompra) LIMIT 1)
             ) as totalCompra,
             COALESCE(
-                (SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra)
+                (SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra
+                            + COALESCE(dc2.Flete, 0)
+                            + COALESCE(dc2.Fumigacion, 0)
+                            + COALESCE(dc2.Otros, 0))
                  FROM SAS_DetProductoCompra dc2
-                 WHERE dc2.IdEncabCompra = ec.IdEncabCompra AND dc2.TallosDevolucion > 0),
+                 WHERE dc2.IdEncabCompra = ec.IdEncabCompra
+                   AND (dc2.TallosDevolucion > 0 OR dc2.Flete > 0 OR dc2.Fumigacion > 0 OR dc2.Otros > 0)),
                 (SELECT leg.Credito FROM SAS_LegacyMovimientos leg WHERE leg.Tipo='P' AND leg.IdLegacyMovimiento = ABS(dpp.IdEncabCompra) LIMIT 1)
             ) as totalDevolucion,
             COALESCE(

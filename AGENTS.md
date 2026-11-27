@@ -35,7 +35,7 @@ npm run test:watch    # Watch mode — re-runs on file save (use while developin
 npm run test:ui       # Visual browser UI for test results
 ```
 
-**Current coverage:** 383 tests across 31 test files — all passing.
+**Current coverage:** 458 tests across 33 test files — all passing.
 
 **Test files location:** `src/test/<module>/`
 
@@ -61,8 +61,10 @@ npm run test:ui       # Visual browser UI for test results
 | inventarios         | `src/test/inventarios/servicio.test.js`                                   |
 | permisos            | `src/test/permisos/servicio.test.js`                                      |
 | ventasComision      | `src/test/ventasComision/pedidosComision.test.js`, `devolucionesComision.test.js`, `cuentaCobro.test.js` |
+| reportes            | `src/test/reportes/inconsistenciasMoneda.test.js` (servicio del reporte Moneda vs Precios) |
+| utils               | `src/test/utils/monedaPrecios.test.js` (aviso NO bloqueante moneda ↔ precios del detalle) |
 
-> **Nota:** El total actual de tests es 383 (31 archivos). Ver `/memories/repo/ayudantes-cedula-fix.md` para documentación de cambios en Ayudantes NoCedula. Ver [`docs/VENTAS_COMISION.md`](docs/VENTAS_COMISION.md) para documentación del módulo Ventas Comisión.
+> **Nota:** El total actual de tests es 458 (33 archivos). Ver `/memories/repo/ayudantes-cedula-fix.md` para documentación de cambios en Ayudantes NoCedula. Ver [`docs/VENTAS_COMISION.md`](docs/VENTAS_COMISION.md) para documentación del módulo Ventas Comisión.
 
 **Vitest configuration** (`vite.config.js`):
 
@@ -296,7 +298,7 @@ The project uses ESLint with these key rules:
 
 1. **Start development**: `npm run dev`
 2. **Make changes**: Follow code style guidelines
-3. **Run tests**: `npm test` — verify all 290 tests still pass
+3. **Run tests**: `npm test` — verify all 458 tests still pass
 4. **Check linting**: `npm run lint` (fix any issues)
 5. **Test manually**: Verify functionality in browser
 6. **Build for production**: `npm run build` (verify no errors)
@@ -385,6 +387,156 @@ En el módulo de **Pedidos**, el campo **"Empresa Emisora"** permite elegir entr
 
 > 📖 **Referencia completa:** [`docs/PERMISOS.md`](docs/PERMISOS.md) — contiene especificación de la tabla, ejemplos de INSERT, flujo de autenticación detallado y comportamiento ante errores.
 
+### Marca de agua "ANULADO" en documentos PDF (todos los clientes)
+
+Cuando un documento está anulado, el PDF se genera igual pero con una **marca de agua diagonal "ANULADO"** en rojo claro (RGB 255,150,150) al fondo de **cada página**. Se dibuja en `Header()` (o al inicio del método que hace `AddPage()`), por lo que el contenido del documento queda por encima y sigue siendo legible.
+
+**Helper compartido (trait):** `src/Api/helpers/marca_anulado.php`
+Es un **trait** (`MarcaAnuladoPDF`) y no una función suelta porque necesita las propiedades/métodos protegidos de FPDF (`_out`, `k`, `h`) para el truco de rotación (script estándar de FPDF + `_endpage()`).
+
+**Uso en un PDF nuevo:**
+
+```php
+class PDF_X extends FPDF {
+    use MarcaAnuladoPDF;
+    function Header() { $this->marcaAguaAnulado(); /* ... */ }
+}
+$pdf->setDocumentoAnulado($flagAnulado); // 1 = anulado (antes del primer AddPage)
+```
+
+El tamaño de fuente se calcula solo (≈85% del ancho de página, tope 140 pt), así que funciona igual en Carta y en la etiqueta de 80×100 mm.
+
+**Documentos que ya la aplican (9):**
+
+| Módulo | Documento | Origen del flag |
+| ------ | --------- | --------------- |
+| Pedidos | Factura, Planilla, Etiqueta, Fitosanitario | `SAS_EncabPedido.Anulado` |
+| Compras | Orden de Compra | `SAS_EncabCompra.Anulado` |
+| Bajas | Comprobante de baja | `SAS_EncabBaja.Anulado` |
+| Ventas Comisión | PDF del pedido de comisión | `Estado = 'Anulado'` |
+| Devoluciones | Devolución de cliente | `SAS_EncabPedido.Anulado` (pedido asociado) |
+| Pagos Proveedores | Recibo de pago a proveedor | `SAS_EncabPagoProveedor.Anulado` |
+
+**No aplica (por diseño):** Devolución de Proveedor y los recibos de pago a **clientes** **no se pueden imprimir** cuando están anulados, porque sus consultas exigen `Anulado = 0` (comportamiento actual, no se modificó). El recibo de pago a **proveedores** sí se imprime, con la marca de agua (ver sección "Pago a proveedores anulado").
+
+**Regla de despliegue (multi-cliente):** cada PHP incluye un bloque de fallback que define un trait **inerte** si `src/Api/helpers/marca_anulado.php` no está desplegado. Es decir: si olvida copiar la carpeta `helpers/`, los documentos se generan como antes (sin marca) y **no** se rompe el endpoint.
+
+**Frontend:** los botones de documentos **sí** funcionan con el documento anulado (Pedidos y Compras tienen el panel de documentos fuera del `<fieldset disabled={anulado}>` a propósito; así el usuario puede imprimir y ver la marca). Los datos del documento permanecen en solo lectura.
+
+### Pago a proveedores anulado (módulo Pago Proveedores)
+
+**Cómo se anula:** el botón **Anular** llama a `ApiEliminarPagoProveedor.php`, que marca `SAS_EncabPagoProveedor.Anulado = 1` (no borra nada) y recalcula `SAS_LegacyMovimientos.Pago` de las compras legacy incluidas. **El detalle NO se toca** (`SAS_DetPagoProveedor.Anulado` queda en 0): así se conserva el histórico de lo que se pagó y el recibo se puede seguir imprimiendo con la marca de agua.
+
+**Regla de oro de los saldos:** el flag que manda es el del **encabezado**. Toda consulta que sume pagos de una compra debe unir el encabezado y exigir `epp.Anulado = 0`, porque el detalle de un pago anulado sigue activo. Consultas ya ajustadas:
+
+| Archivo | Qué calcula |
+| ------- | ----------- |
+| `src/Api/pagosProveedores/ApiGetComprasProveedorConSaldo.php` | `valorPagado` y `saldoPendiente` (modal de selección de compras) |
+| `src/Api/pagosProveedores/ApiGuardarPagoProveedor.php` | validación de saldo al guardar + recálculo de `SAS_LegacyMovimientos.Pago` |
+| `src/Api/reportes/ApiEstadoCuentaProveedor.php` | columna `valorPagado` del estado de cuenta |
+| `src/Api/compras/ApiAnularCompra.php` | ya lo hacía (bloquea anular una compra con pagos activos) |
+
+**Comportamiento del módulo (frontend):**
+
+- **Búsqueda** (`ApiBuscarPagosProveedores.php`): devuelve también los anulados, marcados con `anulado = 1`; en la tabla salen con badge rojo **ANULADO**, número tachado y botón *Consultar*. Filtro opcional `estado` = `activos` | `anulados` | `""` (todos). El filtro *Número de Pago* acepta `PAG-PROV-000001` o `1`.
+- **Carga:** el pago anulado se abre en **solo lectura** (aviso rojo + `<fieldset disabled>`): no se puede guardar ni volver a anular, pero **sí se puede imprimir** el PDF (sale con la marca de agua "ANULADO").
+- **Guardado:** `ApiGuardarPagoProveedor.php` rechaza modificar un pago anulado → *"El pago PAG-PROV-xxxxxx está anulado y no se puede modificar. Genere un pago nuevo."*
+- **Numeración:** `ApiGetUltimoNumeroPagoProveedor.php` toma el `MAX` sobre **todos** los pagos (incluidos los anulados) para no reutilizar un número ya emitido.
+- **Helper frontend:** `esPagoAnulado(pago)` en `src/services/pagosProveedores/pagosProveedoresService.js` normaliza `1` / `"1"` / `true` / `"Anulado"` → `boolean`.
+
+### Devoluciones Compras — Flete, Fumigación y Otros (todos los clientes)
+
+En **Devoluciones Compras** cada línea devuelta puede llevar, además de tallos y motivo, tres conceptos que **suman** al valor de la devolución: **Flete**, **Fumigación** y **Otros**. Se capturan **por línea de producto**, igual que en **Devoluciones Ventas**, y aplica por igual a **AllSeason y Flagracol** (código compartido; no hay configuración por cliente).
+
+**Modelo de datos (sin migración):** `SAS_DetProductoCompra` ya tiene `Flete`, `Fumigacion` y `Otros` (`DOUBLE NOT NULL DEFAULT 0`) en **ambas** bases (verificado el 14/11/2026). La devolución sigue guardándose sobre la misma fila de la compra (`IdDevolucion` en `SAS_EncabCompra` + campos de devolución en `SAS_DetProductoCompra`). `scripts/SQL_DevolucionesCompras_Conceptos.sql` solo **verifica** las columnas y trae el `ALTER` idempotente por si una base antigua no las tuviera.
+
+**Fórmula (en la moneda del documento, heredada de la compra):**
+
+```
+valorDevolución = Σ (tallosDevolución × precioCompra) + Flete + Fumigación + Otros
+```
+
+**IVA:** igual que Ventas, el 19% se calcula **solo** sobre `tallos × precio`; Flete, Fumigación y Otros **no** llevan IVA (ni en el PDF ni en el consolidado).
+
+**Regla de captura:** el frontend envía **todas** las líneas de la compra (no solo las devueltas) para que al editar se puedan dejar en cero las que ya no se devuelven, incluidos los conceptos. Debe existir **al menos una línea con tallos > 0**; una línea sin tallos puede llevar solo conceptos. El backend rechaza negativos y valida que el detalle pertenezca a la compra.
+
+**Dónde impacta (todo usa el mismo total):**
+
+| Archivo | Rol |
+| ------- | --- |
+| `src/modules/devolucionesCompras/DevolucionCompraDetalle.jsx` | Inputs por línea (Flete, Fumigación, Otros) y total de línea |
+| `src/modules/devolucionesCompras/DevolucionesCompras.jsx` | Payload completo, totales y desglose bajo "Valor Devolución" |
+| `src/services/devolucionesCompras/devolucionesComprasService.js` | `validarDevolucionCompra()` y `calcularTotalesDevolucionCompra()` (incluye `totalFlete`, `totalFumigacion`, `totalOtros`) |
+| `src/Api/devolucionesCompras/ApiGuardarDevolucion.php` | Persiste las tres columnas y exige al menos una línea con tallos |
+| `src/Api/devolucionesCompras/ApiGetDetalleFactura.php`, `ApiGetDevolucionEspecifica.php` | Devuelven los conceptos por línea y sus totales |
+| `src/Api/devolucionesCompras/ApiEliminarDevolucion.php` | Limpia tallos, motivo y conceptos |
+| `src/Api/devolucionesCompras/ApiGenerarPDFDevolucion.php` | Columnas Flete/Fumig./Otros y totales desglosados (Subtotal, Flete, Fumigación, Otros, IVA, TOTAL) |
+| `src/Api/reportes/ApiEstadoCuentaProveedor.php` | `valorDevolucion` del estado de cuenta **incluye** los conceptos (reduce el saldo) |
+| `src/Api/pagosProveedores/ApiGetComprasProveedorConSaldo.php`, `ApiGuardarPagoProveedor.php`, `ApiGetPagoProveedorEspecifico.php`, `ApiGenerarPDFPagoProveedor.php` | Saldo/validación de pagos y recibo incluyen los conceptos |
+| `src/Api/reportes/ApiConsolidadoDevolucionesProveedores.php` + `src/pages/Reportes/ConsolidadoDevolucionesProveedores.jsx` | Columnas Flete/Fumigación/Otros, total "Flete + Fumig. + Otros" y exportación Excel |
+| `src/Api/reportes/ApiEstadoCuentaCliente.php` | **Alineación Ventas:** el estado de cuenta del cliente ahora también suma Flete/Fumigación/Otros (antes los ignoraba y no coincidía con Pagos Clientes) |
+| `src/test/devolucionesCompras/validaciones.test.js` | 20 tests: totales con conceptos, líneas sin tallos, negativos y tope de tallos |
+
+> **Nota de datos:** al 14/11/2026 no existían devoluciones de compras registradas en ninguna de las dos bases (0 compras / 0 líneas), así que no hubo histórico que recalcular. Los conceptos se digitan en la moneda del documento; no se convierten por TRM al capturar.
+
+### Aviso de concordancia moneda ↔ precios del detalle (NO bloqueante)
+
+En **Pedidos** (ventas), **Compras** y **Pedidos de Ventas Comisión**, al presionar *Guardar* —después de las validaciones bloqueantes y antes del diálogo de confirmación— se compara la **moneda del encabezado** con la **magnitud de los precios del detalle**. Si no concuerdan, aparece una alerta **informativa**: el usuario puede *Continuar de todos modos* (el guardado sigue normal) o *Revisar precios* (vuelve al formulario). **Nunca bloquea el proceso.**
+
+Motivo: casos reales en ambas bases de datos.
+
+- Flagracol: factura 2663 registrada en `Peso Colombiano` con precios en dólares (142 USD → el estado de cuenta la mostró como USD 0,047). Compras en COP con precios de dólar (0,13 / 0,14).
+- AllSeason: compras en USD con precios digitados en pesos (250 / 490 / 80) y compras en COP con precios de dólar (0,01 / 0,45).
+
+**Helper (multicliente, sin dependencias):** `src/utils/monedaPrecios.js`
+
+| Función | Rol |
+| ------- | --- |
+| `clasificarMoneda(nombre)` | `PESO` (peso/colombian/cop), `FUERTE` (dólar/usd/euro/eur) o `DESCONOCIDA`. Clasifica por **nombre**, no por `IdMoneda`, para no depender de la numeración de cada base |
+| `extraerPreciosDeEmpaques(empaques, campo, campoItems)` | Arma `{precio, ubicacion}` desde las líneas del empaque (`items` en pedidos/compras, `productos` en ventas comisión) |
+| `evaluarMotivos({tipo, nBajos, nAltos})` | **Regla única** de detección (la usan el aviso y el reporte) |
+| `analizarConcordanciaMoneda({monedaNombre, precios, contexto})` | Devuelve `{alerta, motivos, mensaje, detalles}` sin lanzar |
+| `analizarResumenMoneda({monedaNombre, nBajos, nAltos})` | Igual pero desde conteos (lo usa el reporte) |
+| `htmlAlertaMonedaPrecios(aviso)` | HTML del cuerpo de la alerta (escapa el texto de las descripciones) |
+
+**Umbrales genéricos** (`UMBRAL_PRECIO_ALTO = 50`, `UMBRAL_PRECIO_BAJO = 10`):
+
+- Moneda **fuerte** (USD/EUR): alerta si algún precio **≥ 50** — en dólares/euros los precios unitarios van con decimales (0,15 · 0,25 · 1,50 · 5,40).
+- Moneda **peso** (COP y similares): alerta si algún precio **< 10** — en pesos los precios unitarios están en cientos/miles (300 · 1.500 · 3.500).
+- **Precios mezclados dentro del mismo documento** (regla independiente de la moneda): alerta si el documento tiene líneas por debajo de 10 **y** líneas desde 50 (dos escalas). Es la única regla que cubre monedas no reconocidas.
+
+**Archivos:**
+
+| Archivo | Rol |
+| ------- | --- |
+| `src/utils/monedaPrecios.js` | Lógica pura + HTML de la alerta (sin React, sin fetch) |
+| `src/modules/pedidos/Pedidos.jsx` | Integración en `handleSave()` con `precioVenta` |
+| `src/modules/compras/Compras.jsx` | Integración en `handleSave()` con `precioCompra` |
+| `src/modules/ventasComision/pedidos/PedidosComision.jsx` | Integración en `handleGuardar()` con `precioVenta` (campo `productos`) |
+| `src/test/utils/monedaPrecios.test.js` | Tests de clasificación, umbrales, mezcla, truncado, escapado HTML e integración |
+
+### Reporte "Moneda vs Precios" (inconsistencias de moneda/precios)
+
+Informe dentro de **Informes → Moneda vs Precios** para que el usuario corrija los documentos ya guardados. Lista **pedidos y compras** con número, fecha, cliente/proveedor, moneda, motivo y los precios concretos a revisar; exporta **CSV** y **PDF**.
+
+| Archivo | Rol |
+| ------- | --- |
+| `src/Api/reportes/ApiInconsistenciasMonedaPrecios.php` | Endpoint POST (`fechaInicio`, `fechaFin`, `tipo`, `umbralBajo`, `umbralAlto`). Dos consultas sobre un UNION de pedidos+compras: **conteos por escala** por documento y **líneas ofensivas**. La moneda se clasifica por nombre en SQL (`peso/colombian/cop` vs `usd/eur/euro`) y los umbrales llegan como números validados |
+| `src/services/reportes/reportesService.js` | `getInconsistenciasMonedaPrecios(filtros)` con fallback ante error |
+| `src/pages/Reportes/InconsistenciasMonedaPrecios.jsx` | Pantalla con filtros de fecha/tipo/búsqueda, resumen, tabla y exportación CSV/PDF |
+| `src/components/layout/Sidebar.jsx` | Ítem de menú `inconsistencias-moneda` ("Moneda vs Precios") |
+| `src/App.jsx` | Ruta `case 'inconsistencias-moneda'` |
+| `src/test/reportes/inconsistenciasMoneda.test.js` | Tests del servicio (éxito, POST con filtros, error HTTP, error de red, `success:false`) |
+
+**Permisos (obligatorio para verlo):** agregar la ruta al usuario que corresponda. El `item.id` es `inconsistencias-moneda`:
+
+```sql
+INSERT INTO Permisos (IdUsuario, NombreOpcion, Ruta) VALUES
+(<idUsuario>, 'Moneda vs Precios', '/inconsistencias-moneda');
+```
+
+> **Nota de rendimiento:** el endpoint limita a **300 documentos** por consulta (avisa con `truncado: true`). Para periodos grandes conviene filtrar por rango de fechas.
+
 ### Sistema de Permisos
 
 El proyecto implementa un sistema de control de acceso por menú (sin login propio). La autenticación la realiza un **portal externo** que establece `$_SESSION['idUsuario']` en el servidor antes de que el usuario llegue a la SPA.
@@ -430,7 +582,7 @@ INSERT INTO Permisos (IdUsuario, NombreOpcion, Ruta) VALUES
 (1, 'Proveedores','/proveedores');
 ```
 
-Los `item.id` disponibles en el Sidebar son: `dashboard`, `clientes`, `proveedores`, `ejecutivos-venta`, `ejecutivos-compra`, `productos`, `variedades`, `grados`, `tipos-empaque`, `conductores`, `ayudantes`, `aerolineas`, `agencias`, `compras`, `pedidos`, `devolucion-venta`, `devolucion-compra`, `pago-cliente`, `pago-proveedor`, `bajas`, `estado-cuenta-proveedores`, `estado-cuenta-clientes`, `consolidados-ventas`, `consolidados-compras`, `consolidados-devoluciones-clientes`, `consolidados-devoluciones-proveedores`, `consolidados-ingresos-recibidos`, `exportacion-contable`, `tablero-control`, `inventario`.
+Los `item.id` disponibles en el Sidebar son: `dashboard`, `clientes`, `proveedores`, `ejecutivos-venta`, `ejecutivos-compra`, `productos`, `variedades`, `grados`, `tipos-empaque`, `conductores`, `ayudantes`, `aerolineas`, `agencias`, `compras`, `pedidos`, `devolucion-venta`, `devolucion-compra`, `pago-cliente`, `pago-proveedor`, `bajas`, `estado-cuenta-proveedores`, `estado-cuenta-clientes`, `consolidados-ventas`, `consolidados-compras`, `consolidados-devoluciones-clientes`, `consolidados-devoluciones-proveedores`, `consolidados-ingresos-recibidos`, `exportacion-contable`, `tablero-control`, `inventario`, `inconsistencias-moneda`.
 
 ### Backend Integration
 
@@ -543,12 +695,12 @@ Archivos actuales:
 
 | Comando                   | Tests              | Destino                              |
 | ------------------------- | ------------------ | ------------------------------------ |
-| `npm run build:allseason` | ✅ Corre 290 tests | Genera `dist/` para AllSeasonFlowers |
-| `npm run build:flagracol` | ✅ Corre 290 tests | Genera `dist/` para FlagracolSAS     |
-| `npm run build`           | ✅ Corre 290 tests | Usa el `.env` actual (genérico)      |
-| `npm run build:no-test`   | ❌ Solo compila    | Útil para pruebas rápidas            |
+| `npm run build:allseason` | ✅ Corre 458 tests | Genera `dist/` para AllSeasonFlowers |
+| `npm run build:flagracol` | ✅ Corre 458 tests | Genera `dist/` para FlagracolSAS     |
+| `npm run build`           | ✅ Corre 458 tests | Usa el `.env` actual (genérico)      |
 
 > **Siempre correr `npm test` antes de cada build.** Si un test falla, algo se rompió.
+> Para una compilación rápida sin tests: `npx vite build` (no está en `package.json`).
 
 ### Componentes que ahora son dinámicos por cliente
 
@@ -614,3 +766,73 @@ Archivos actuales:
 - Implement pagination for large data sets
 - Optimize images and assets
 - Use code splitting if the bundle grows large
+
+---
+
+## 📌 Control de acceso por mensualidad (implementado 2026-11-20)
+
+Este proyecto está protegido por el **sistema central de control de pago**, que vive
+**fuera de este repositorio**, en la carpeta compartida del servidor:
+
+```
+/DatenBankenApp/licencia/          (licencia.php, licencia_config.php, admin/)
+```
+
+La fuente del sistema está en `Proyectos_React/control-pago/`.
+
+### Cómo funciona
+
+1. Todos los endpoints de **escritura** (`ApiGuardar*`, `ApiModificar*`, `ApiEliminar*`,
+   `ApiAnular*`, `ApiActualizar*`, `ApiEditar*`, `ApiAgregar*`, `ApiRestaurar*`,
+   `ApiRegistrar*`, `ApiEnviar*`) incluyen `conexionBaseDatos/conexionbd.php`.
+2. Al final de ese archivo hay **2 líneas** que ejecutan el guard:
+   ```php
+   $guard = $_SERVER['DOCUMENT_ROOT'] . '/DatenBankenApp/licencia/licencia.php';
+   if (is_file($guard)) { require_once $guard; licencia_verificar_y_bloquear_escritura(); }
+   ```
+3. Si el cliente está **vencido**, el guard bloquea la escritura con un mensaje y
+   permite las **lecturas** y los **PDF/Excel**.
+4. Si la base central falla, el guard **deja pasar** (fail-open). **Nunca tumba la app.**
+5. Viene **apagado por defecto** (`maestro_habilitado = 0`).
+
+### Apps de este proyecto (multi-cliente)
+
+Este mismo código se compila para **dos apps/clientes**:
+
+| Build | `NombreAplicacion` | Cliente (`Lic_Clientes`) | Ruta servidor |
+|---|---|---|---|
+| `build:allseason` | `AllSeasonFlowers` | 1 | `/DatenBankenApp/AllSeasonFlowers/` |
+| `build:flagracol` | `FlagracolSAS` | 2 | `/DatenBankenApp/FlagracolSAS/` |
+
+> El guard identifica el cliente por la **ruta de la URL**, no por el build. Cada app
+> debe tener sus 2 líneas del guard en su propio `conexionBaseDatos/conexionbd.php`.
+
+### Base de datos (central: `datenban_InicioAplicaciones`)
+
+| Tabla | Dato | Uso |
+|---|---|---|
+| `Lic_Config` | `maestro_habilitado` | Interruptor global (0/1) |
+| `Lic_Clientes` | `ControlHabilitado` | Interruptor por cliente (0/1) |
+| `Lic_Suscripciones` | `ProximoVencimiento`, `DiasGracia` | Fecha hasta la que está al día |
+| `Lic_Aplicaciones` | `IdAplicacion` → `IdCliente` | Enlaza cada app con su cliente |
+| `Lic_Pagos` | — | Historial de pagos (manual) |
+
+### 🔴 Reglas para cambios futuros (obligatorio)
+
+1. **No quitar** las 2 líneas del guard de `conexionBaseDatos/conexionbd.php`.
+2. **Todo endpoint nuevo de escritura** queda protegido automáticamente si su nombre
+   empieza por un verbo de la lista y el archivo incluye `conexionBaseDatos/conexionbd.php`.
+   Si usas un verbo nuevo (p. ej. `ApiBorrar*`), agrégalo a `$VERBOS_ESCRITURA` en `licencia.php`.
+3. **Si agregas una app/cliente nuevo**: agrégalo a `$LICENCIA_APP_POR_PREFIJO` en
+   `licencia.php` y enlázalo en `Lic_Aplicaciones` por su `NombreAplicacion`.
+4. Los endpoints de **lectura** (`ApiGet*`, `ApiListar*`, `ApiImprimir*`, etc.) **no**
+   se bloquean. No los agregues a la lista de escritura.
+5. **El guard es fail-open.** No lo cambies a fail-closed sin revisar el impacto.
+6. `conexionBaseDatos/conexionbd.php` es un archivo de **producción** (no está en el repo):
+   si lo regeneras, vuelve a agregar las 2 líneas del guard.
+
+### Referencias
+
+- `Proyectos_React/control-pago/LEEME.md`
+- `Proyectos_React/control-pago/PLAN_DESPLIEGUE.md`
+- `Proyectos_React/control-pago/MIGRACION_DELAWARE.md`

@@ -177,40 +177,86 @@ export function validarDevolucionCompra(datosDevolucion) {
   if (!datosDevolucion.detalles || datosDevolucion.detalles.length === 0) {
     errores.push("Debe incluir al menos un producto para devolución");
   } else {
+    let hayTallos = false;
+
     datosDevolucion.detalles.forEach((detalle, index) => {
+      const tallos = Number(detalle.tallosDevolucion) || 0;
+      const flete = Number(detalle.flete) || 0;
+      const fumigacion = Number(detalle.fumigacion) || 0;
+      const otros = Number(detalle.otros) || 0;
+
       if (!detalle.idDetProducto || detalle.idDetProducto <= 0) {
         errores.push(`Producto ${index + 1}: ID de detalle no válido`);
       }
-      if (!detalle.tallosDevolucion || detalle.tallosDevolucion <= 0) {
+      if (tallos < 0) {
         errores.push(`Producto ${index + 1}: Cantidad de tallos no válida`);
       }
+      if (flete < 0 || fumigacion < 0 || otros < 0) {
+        errores.push(`Producto ${index + 1}: Flete, Fumigación y Otros no pueden ser negativos`);
+      }
+      if (
+        detalle.tallosComprados !== undefined &&
+        detalle.tallosComprados !== null &&
+        tallos > Number(detalle.tallosComprados)
+      ) {
+        errores.push(
+          `Producto ${index + 1}: los tallos a devolver no pueden exceder los comprados (${detalle.tallosComprados})`,
+        );
+      }
+      if (tallos > 0) hayTallos = true;
     });
+
+    // Igual que en Devoluciones Ventas: al menos una línea debe tener tallos.
+    // Las demás líneas pueden llevar solo Flete / Fumigación / Otros.
+    if (!hayTallos) {
+      errores.push("Debe ingresar al menos un producto con tallos a devolver");
+    }
   }
 
   return {
     valido: errores.length === 0,
-    errores
+    errores,
   };
 }
 
 /**
- * Calcula los totales de una devolución de compra
+ * Calcula los totales de una devolución de compra.
+ * El valor de la devolución suma: (tallos × precio) + Flete + Fumigación + Otros.
  * @param {Array} detalles - Array de detalles de productos
- * @returns {Object} { totalProductos, totalTallosDevolucion, valorDevolucion }
+ * @returns {Object} { totalProductos, totalTallosDevolucion, totalFlete, totalFumigacion, totalOtros, valorDevolucion }
  */
 export function calcularTotalesDevolucionCompra(detalles) {
   const totalProductos = detalles.length;
-  const totalTallosDevolucion = detalles.reduce((sum, det) => sum + (det.tallosDevolucion || 0), 0);
+  const totalTallosDevolucion = detalles.reduce(
+    (sum, det) => sum + (Number(det.tallosDevolucion) || 0),
+    0,
+  );
+
+  let totalFlete = 0;
+  let totalFumigacion = 0;
+  let totalOtros = 0;
+
   const valorDevolucion = detalles.reduce((sum, det) => {
-    const precio = det.precioCompra || 0;
-    const tallos = det.tallosDevolucion || 0;
-    return sum + (precio * tallos);
+    const precio = Number(det.precioCompra) || 0;
+    const tallos = Number(det.tallosDevolucion) || 0;
+    const flete = Number(det.flete) || 0;
+    const fumigacion = Number(det.fumigacion) || 0;
+    const otros = Number(det.otros) || 0;
+
+    totalFlete += flete;
+    totalFumigacion += fumigacion;
+    totalOtros += otros;
+
+    return sum + precio * tallos + flete + fumigacion + otros;
   }, 0);
 
   return {
     totalProductos,
     totalTallosDevolucion,
-    valorDevolucion: parseFloat(valorDevolucion.toFixed(2))
+    totalFlete: parseFloat(totalFlete.toFixed(2)),
+    totalFumigacion: parseFloat(totalFumigacion.toFixed(2)),
+    totalOtros: parseFloat(totalOtros.toFixed(2)),
+    valorDevolucion: parseFloat(valorDevolucion.toFixed(2)),
   };
 }
 

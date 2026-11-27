@@ -11,6 +11,7 @@ import ModalPlanilla from "./ModalPlanilla";
 import ModalEtiqueta from "./ModalEtiqueta";
 import ModalFitosanitario from "./ModalFitosanitario";
 import { getDatosSelect, guardarPedidoCompleto, getPedidoEspecifico, razonSocialPorDefecto, anularPedido } from "../../services/pedidos/pedidosService";
+import { analizarConcordanciaMoneda, extraerPreciosDeEmpaques, htmlAlertaMonedaPrecios } from "../../utils/monedaPrecios.js";
 
 // Datos mock temporales - para fallback
 const datosMock = {
@@ -700,7 +701,10 @@ export default function Pedidos() {
       IdAgencia: header.agencia ? parseInt(header.agencia) : 0,        // ← 0 en lugar de null
       PuertoSalida: header.puertoSalida || '',
       IVA: header.tieneIVA ? 1 : 0,
-      Estado: "Pendiente",
+      // FIX: al EDITAR un pedido ya existente se debe conservar su estado real
+      // (ej. Planillado/Facturado). Antes se enviaba siempre "Pendiente" y la
+      // edición devolvía el pedido a Pendiente.
+      Estado: header.estadoPedido || "Pendiente",
       // Razón social ("Empresa Emisora") — 0 si no aplica
       IdRazonSocial: header.idRazonSocial ? parseInt(header.idRazonSocial) : 0,
       // Si no es nuevo, incluir el ID del pedido
@@ -825,6 +829,39 @@ export default function Pedidos() {
       });
 
       return; // Detener el proceso
+    }
+
+    // 2.5 Aviso NO bloqueante: ¿los precios del detalle concuerdan con la moneda?
+    //     Solo advierte; el usuario decide si continúa (ver utils/monedaPrecios.js).
+    //     El nombre de la moneda se resuelve del select por Id; si el encabezado
+    //     todavía trae la etiqueta por defecto ("USD"), se usa como nombre.
+    const monedaId = String(header.moneda ?? "");
+    const nombreMonedaEncabezado =
+      header.monedaNombre ||
+      datosSelect.monedas.find((m) => String(m.id) === monedaId)?.nombre ||
+      (/[a-z]/i.test(monedaId) ? monedaId : "");
+
+    const avisoMoneda = analizarConcordanciaMoneda({
+      monedaNombre: nombreMonedaEncabezado,
+      precios: extraerPreciosDeEmpaques(empaques, "precioVenta"),
+      contexto: "pedido",
+    });
+
+    if (avisoMoneda.alerta) {
+      const respuestaAviso = await Swal.fire({
+        icon: "warning",
+        title: "Posible inconsistencia entre la moneda y los precios",
+        html: htmlAlertaMonedaPrecios(avisoMoneda),
+        showCancelButton: true,
+        confirmButtonText: "Continuar de todos modos",
+        cancelButtonText: "Revisar precios",
+        width: "560px",
+      });
+
+      if (!respuestaAviso.isConfirmed) {
+        console.log("Guardado cancelado por aviso de moneda/precios:", avisoMoneda.motivo);
+        return;
+      }
     }
 
     console.log("Validación pasada. Preparando datos...");
@@ -1588,6 +1625,11 @@ export default function Pedidos() {
         razonesSociales={datosSelect.razonesSociales}
         inputRefs={headerRefs}
       />
+      </fieldset>
+
+      {/* NOTA: el panel de Documentos queda FUERA del fieldset deshabilitado a
+          propósito: con el pedido anulado los PDF sí se pueden generar y salen
+          con la marca de agua "ANULADO". Los datos siguen en solo lectura. */}
 
       {/* =========================================================== */}
       {/* NUEVA SECCIÓN: DOCUMENTOS DEL PEDIDO - MOVIDA ARRIBA       */}
@@ -1745,6 +1787,8 @@ export default function Pedidos() {
       {/* FIN NUEVA SECCIÓN MOVIDA ARRIBA */}
 
       {/* NUEVO: Componente de empaques (AHORA DESPUÉS DE DOCUMENTOS) */}
+      {/* Los empaques sí quedan en solo lectura cuando el pedido está anulado */}
+      <fieldset disabled={header.anulado} className="min-w-0 border-0 p-0 m-0">
       <PedidoEmpaque
         empaques={empaques}
         onChangeEmpaques={handleEmpaquesChange}

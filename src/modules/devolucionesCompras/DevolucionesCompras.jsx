@@ -40,6 +40,9 @@ export default function DevolucionesCompras() {
     observaciones: "",
     totalProductos: 0,
     totalTallos: 0,
+    totalFlete: 0,
+    totalFumigacion: 0,
+    totalOtros: 0,
     valorDevolucion: 0
   });
 
@@ -169,7 +172,10 @@ export default function DevolucionesCompras() {
             idPredio: item.idPredio,
             nombrePredio: item.nombrePredio,
             tallosDevolucion: item.tallosDevolucion || 0,
-            motivo: item.motivo || ""
+            motivo: item.motivo || "",
+            flete: item.flete || 0,
+            fumigacion: item.fumigacion || 0,
+            otros: item.otros || 0
           }));
 
           setDetalle(detallesPreparados);
@@ -215,6 +221,9 @@ export default function DevolucionesCompras() {
       ...prev,
       totalProductos: totales.totalProductos,
       totalTallos: totales.totalTallosDevolucion,
+      totalFlete: totales.totalFlete,
+      totalFumigacion: totales.totalFumigacion,
+      totalOtros: totales.totalOtros,
       valorDevolucion: totales.valorDevolucion
     }));
   };
@@ -278,7 +287,10 @@ export default function DevolucionesCompras() {
           idPredio: item.idPredio,
           nombrePredio: item.nombrePredio,
           tallosDevolucion: item.tallosDevolucion || 0,
-          motivo: item.motivo || ""
+          motivo: item.motivo || "",
+          flete: item.flete || 0,
+          fumigacion: item.fumigacion || 0,
+          otros: item.otros || 0
         }));
 
         setDetalle(detallesPreparados);
@@ -306,8 +318,12 @@ export default function DevolucionesCompras() {
       detalles: detalle.map(item => ({
         idDetProducto: item.idDetProducto,
         tallosDevolucion: parseInt(item.tallosDevolucion) || 0,
-        motivo: item.motivo || ""
-      })).filter(item => item.tallosDevolucion > 0)
+        tallosComprados: parseInt(item.tallosComprados) || 0,
+        motivo: item.motivo || "",
+        flete: parseFloat(item.flete) || 0,
+        fumigacion: parseFloat(item.fumigacion) || 0,
+        otros: parseFloat(item.otros) || 0
+      }))
     };
 
     const validacion = validarDevolucionCompra(datosDevolucion);
@@ -386,6 +402,9 @@ export default function DevolucionesCompras() {
       observaciones: "",
       totalProductos: 0,
       totalTallos: 0,
+      totalFlete: 0,
+      totalFumigacion: 0,
+      totalOtros: 0,
       valorDevolucion: 0
     });
     setDetalle([]);
@@ -599,6 +618,28 @@ export default function DevolucionesCompras() {
           <div className="text-2xl font-bold text-green-600">
             ${header.valorDevolucion.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
+          {(header.totalFlete > 0 || header.totalFumigacion > 0 || header.totalOtros > 0) && (
+            <div className="mt-2 pt-2 border-t border-gray-100 text-xs text-gray-500 space-y-0.5">
+              <div className="flex justify-between">
+                <span>Flete:</span>
+                <span className="font-medium text-gray-700">
+                  ${header.totalFlete.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Fumigación:</span>
+                <span className="font-medium text-gray-700">
+                  ${header.totalFumigacion.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Otros:</span>
+                <span className="font-medium text-gray-700">
+                  ${header.totalOtros.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

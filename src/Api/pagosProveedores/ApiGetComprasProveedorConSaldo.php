@@ -55,18 +55,25 @@ try {
                           WHERE dc.IdEncabCompra = ec.IdEncabCompra
                           AND dc.Anulado = 0), 0) as valorCompra,
                 
-                -- Valor total de devoluciones
-                COALESCE((SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra) 
+                -- Valor total de devoluciones (tallos × precio + conceptos)
+                COALESCE((SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra
+                                     + COALESCE(dc2.Flete, 0)
+                                     + COALESCE(dc2.Fumigacion, 0)
+                                     + COALESCE(dc2.Otros, 0))
                           FROM SAS_DetProductoCompra dc2 
                           WHERE dc2.IdEncabCompra = ec.IdEncabCompra 
-                          AND dc2.TallosDevolucion > 0
+                          AND (dc2.TallosDevolucion > 0 OR dc2.Flete > 0 OR dc2.Fumigacion > 0 OR dc2.Otros > 0)
                           AND dc2.Anulado = 0), 0) as valorDevolucion,
                 
-                -- Pagos realizados por esta compra
+                -- Pagos realizados por esta compra (excluye pagos ANULADOS:
+                -- el detalle puede seguir activo, manda el Anulado del encabezado)
                 COALESCE((SELECT SUM(dpp_paid.ValorPago)
                           FROM SAS_DetPagoProveedor dpp_paid
+                          INNER JOIN SAS_EncabPagoProveedor epp_paid
+                                  ON epp_paid.IdEncabPagoProveedor = dpp_paid.IdEncabPagoProveedor
                           WHERE dpp_paid.IdEncabCompra = ec.IdEncabCompra
                           AND dpp_paid.Anulado = 0
+                          AND epp_paid.Anulado = 0
                           $condExcluir), 0) as valorPagado,
                 
                 -- Saldo pendiente
@@ -74,15 +81,21 @@ try {
                            FROM SAS_DetProductoCompra dc3 
                            WHERE dc3.IdEncabCompra = ec.IdEncabCompra
                            AND dc3.Anulado = 0), 0)
-                 - COALESCE((SELECT SUM(dc4.TallosDevolucion * dc4.Precio_Compra) 
+                 - COALESCE((SELECT SUM(dc4.TallosDevolucion * dc4.Precio_Compra
+                                        + COALESCE(dc4.Flete, 0)
+                                        + COALESCE(dc4.Fumigacion, 0)
+                                        + COALESCE(dc4.Otros, 0))
                              FROM SAS_DetProductoCompra dc4 
                              WHERE dc4.IdEncabCompra = ec.IdEncabCompra 
-                             AND dc4.TallosDevolucion > 0
+                             AND (dc4.TallosDevolucion > 0 OR dc4.Flete > 0 OR dc4.Fumigacion > 0 OR dc4.Otros > 0)
                              AND dc4.Anulado = 0), 0)
                  - COALESCE((SELECT SUM(dpp_saldo.ValorPago)
                              FROM SAS_DetPagoProveedor dpp_saldo
+                             INNER JOIN SAS_EncabPagoProveedor epp_saldo
+                                     ON epp_saldo.IdEncabPagoProveedor = dpp_saldo.IdEncabPagoProveedor
                              WHERE dpp_saldo.IdEncabCompra = ec.IdEncabCompra
                              AND dpp_saldo.Anulado = 0
+                             AND epp_saldo.Anulado = 0
                              $condExcluir), 0)) as saldoPendiente,
                 
                 0 as esLegacy

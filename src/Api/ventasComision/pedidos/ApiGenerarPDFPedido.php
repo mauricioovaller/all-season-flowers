@@ -1,9 +1,29 @@
-﻿<?php
+<?php
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); exit; }
 
 require_once __DIR__ . '/../../config/empresa.php';
 require_once CONEXION_BD_PATH;
 require_once FPDF_PATH;
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
+
 $enlace->set_charset("utf8mb4");
 
 $input = json_decode(file_get_contents('php://input'), true);
@@ -78,7 +98,10 @@ while ($row = $r->fetch_assoc()) {
 
 // --- CLASE PDF ---
 class PDF_SP extends FPDF {
+    use MarcaAnuladoPDF;
+
     function Header() {
+        $this->marcaAguaAnulado();
         $this->SetFont('Helvetica', 'B', 14);
         $this->SetTextColor(50, 50, 50);
         $this->Cell(0, 10, utf8_decode('SOLICITUD PEDIDO'), 0, 1, 'C');
@@ -98,6 +121,7 @@ class PDF_SP extends FPDF {
 }
 
 $pdf = new PDF_SP('P', 'mm', 'Letter');
+$pdf->setDocumentoAnulado(($encab['Estado'] ?? '') === 'Anulado' ? 1 : 0);
 $pdf->SetMargins(10, 10, 10);
 $pdf->AliasNbPages();
 $pdf->AddPage();

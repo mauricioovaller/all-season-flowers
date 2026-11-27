@@ -10,7 +10,8 @@ const PagoProveedorHeader = ({
   comprasSeleccionadas = [],
   onAbrirModalCompras,
   onProveedorChange,
-  inputRefs
+  inputRefs,
+  soloLectura = false
 }) => {
   const handleChange = (field, value) => {
     onChange(field, value);
@@ -174,9 +175,9 @@ const PagoProveedorHeader = ({
             <button
               type="button"
               onClick={onAbrirModalCompras}
-              disabled={!header.idProveedor}
+              disabled={!header.idProveedor || soloLectura}
               className={`px-4 py-2 rounded-md transition flex items-center gap-2 ${
-                !header.idProveedor
+                !header.idProveedor || soloLectura
                   ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                   : "bg-blue-500 text-white hover:bg-blue-600"
               }`}
@@ -184,7 +185,11 @@ const PagoProveedorHeader = ({
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
               </svg>
-              {comprasSeleccionadas.length > 0 ? "Editar compras" : "Seleccionar compras"}
+              {soloLectura
+                ? "Compras incluidas"
+                : comprasSeleccionadas.length > 0
+                  ? "Editar compras"
+                  : "Seleccionar compras"}
             </button>
             <div className="flex-1">
               {comprasSeleccionadas.length === 0 ? (

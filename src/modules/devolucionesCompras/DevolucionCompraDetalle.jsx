@@ -7,15 +7,20 @@ export default function DevolucionCompraDetalle({
   soloLectura = false,
   monedaNombre = ''
 }) {
+  // Se guarda el valor tal como lo escribe el usuario (string) para no romper
+  // los decimales al teclear (ej. "150.5"). Los totales y el guardado convierten.
   const handleChange = (index, field, value) => {
-    const nuevoValor = field === "motivo" ? value : parseFloat(value) || 0;
-    onChangeItem(index, field, nuevoValor);
+    onChangeItem(index, field, value);
   };
 
+  // Total de la línea = tallos × precio + Flete + Fumigación + Otros
   const calcularTotalFila = (item) => {
     const tallos = Number(item.tallosDevolucion) || 0;
     const precio = Number(item.precioCompra) || 0;
-    return tallos * precio;
+    const flete = Number(item.flete) || 0;
+    const fumigacion = Number(item.fumigacion) || 0;
+    const otros = Number(item.otros) || 0;
+    return tallos * precio + flete + fumigacion + otros;
   };
 
   const esUSD = monedaNombre && /d[oó]lar/i.test(monedaNombre);
@@ -28,6 +33,18 @@ export default function DevolucionCompraDetalle({
       maximumFractionDigits: d
     }).format(valor || 0);
   };
+
+  const inputConcepto = (index, item, field) => (
+    <input
+      type="number"
+      min="0"
+      step="0.01"
+      value={item[field] ?? 0}
+      onChange={(e) => handleChange(index, field, e.target.value)}
+      disabled={soloLectura}
+      className={`w-full px-2 py-1 border rounded text-right ${soloLectura ? 'bg-gray-100' : ''}`}
+    />
+  );
 
   if (detalle.length === 0) {
     return (
@@ -50,11 +67,11 @@ export default function DevolucionCompraDetalle({
       <div className="block md:hidden space-y-4">
         {detalle.map((item, index) => {
           const maxTallos = item.tallosComprados || 0;
-          const tallosDev = Number(item.tallosDevolucion) || 0;
+          const tallosDev = item.tallosDevolucion ?? 0;
           const totalFila = calcularTotalFila(item);
 
           return (
-            <div key={item.idDetProductoCompra} className="border rounded-lg p-3 bg-gray-50 space-y-2">
+            <div key={item.idDetProducto} className="border rounded-lg p-3 bg-gray-50 space-y-2">
               <div className="flex justify-between items-start">
                 <div>
                   <p className="font-medium text-gray-800">{item.nombreProducto}</p>
@@ -100,6 +117,21 @@ export default function DevolucionCompraDetalle({
                 />
               </div>
 
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <p className="text-xs text-gray-500">Flete</p>
+                  {inputConcepto(index, item, "flete")}
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Fumigación</p>
+                  {inputConcepto(index, item, "fumigacion")}
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">Otros</p>
+                  {inputConcepto(index, item, "otros")}
+                </div>
+              </div>
+
               <div className="flex justify-between items-center pt-2 border-t">
                 <span className="text-sm text-gray-600">Total línea:</span>
                 <span className="font-semibold text-blue-700">{formatMoneda(totalFila)}</span>
@@ -111,28 +143,37 @@ export default function DevolucionCompraDetalle({
 
       {/* Vista para desktop: tabla */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead>
-            <tr className="bg-gray-50">
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <table className="min-w-full divide-y divide-gray-200 text-sm">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Producto
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Variedad | Grado
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Comprados
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Precio Und
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Tallos Devolución
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Tallos Dev.
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Motivo
               </th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Flete
+              </th>
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Fumigación
+              </th>
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Otros
+              </th>
+              <th className="px-3 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Total Línea
               </th>
             </tr>
@@ -140,24 +181,24 @@ export default function DevolucionCompraDetalle({
           <tbody className="bg-white divide-y divide-gray-200">
             {detalle.map((item, index) => {
               const maxTallos = item.tallosComprados || 0;
-              const tallosDev = Number(item.tallosDevolucion) || 0;
+              const tallosDev = item.tallosDevolucion ?? 0;
               const totalFila = calcularTotalFila(item);
 
               return (
-                <tr key={item.idDetProductoCompra} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-800">
+                <tr key={item.idDetProducto} className="hover:bg-gray-50">
+                  <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-800">
                     {item.nombreProducto}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
+                  <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-600">
                     {item.nombreVariedad || "-"} | {item.nombreGrado || "-"}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 text-center">
+                  <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-600 text-right">
                     {item.tallosComprados}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600 text-right">
+                  <td className="px-3 py-2 whitespace-nowrap text-sm text-gray-600 text-right">
                     {formatMoneda(item.precioCompra)}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <input
                       type="number"
                       min="0"
@@ -166,20 +207,29 @@ export default function DevolucionCompraDetalle({
                       value={tallosDev}
                       onChange={(e) => handleChange(index, "tallosDevolucion", e.target.value)}
                       disabled={soloLectura}
-                      className={`w-24 px-2 py-1 border rounded text-right ${soloLectura ? 'bg-gray-100' : ''}`}
+                      className={`w-20 px-2 py-1 border rounded text-right ${soloLectura ? 'bg-gray-100' : ''}`}
                     />
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <input
                       type="text"
                       value={item.motivo || ""}
                       onChange={(e) => handleChange(index, "motivo", e.target.value)}
                       disabled={soloLectura}
-                      className={`w-full px-2 py-1 border rounded ${soloLectura ? 'bg-gray-100' : ''}`}
+                      className={`w-36 px-2 py-1 border rounded ${soloLectura ? 'bg-gray-100' : ''}`}
                       placeholder="Motivo"
                     />
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-blue-700 text-right">
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {inputConcepto(index, item, "flete")}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {inputConcepto(index, item, "fumigacion")}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {inputConcepto(index, item, "otros")}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-sm font-semibold text-blue-700 text-right">
                     {formatMoneda(totalFila)}
                   </td>
                 </tr>

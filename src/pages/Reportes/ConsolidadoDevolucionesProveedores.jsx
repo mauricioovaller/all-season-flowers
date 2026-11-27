@@ -68,6 +68,9 @@ const ConsolidadoDevolucionesProveedores = () => {
     { key: 'Tallos Devueltos', label: 'Tallos Devueltos' },
     { key: 'Precio Compra', label: 'Precio Compra' },
     { key: 'Motivo', label: 'Motivo' },
+    { key: 'Flete', label: 'Flete' },
+    { key: 'Fumigación', label: 'Fumigación' },
+    { key: 'Otros', label: 'Otros' },
     { key: 'SubTotal', label: 'SubTotal' },
     { key: 'IVA', label: 'IVA' },
     { key: 'Valor IVA', label: 'Valor IVA' },
@@ -90,6 +93,9 @@ const ConsolidadoDevolucionesProveedores = () => {
       case 'Tallos Devueltos': return String(r.tallosDevueltos);
       case 'Precio Compra': return String(r.precioCompra);
       case 'Motivo': return r.motivo || '';
+      case 'Flete': return String(r.flete);
+      case 'Fumigación': return String(r.fumigacion);
+      case 'Otros': return String(r.otros);
       case 'SubTotal': return String(r.subTotal);
       case 'IVA': return r.tieneIVA ? 'Sí' : 'No';
       case 'Valor IVA': return String(r.valorIVA);
@@ -118,10 +124,23 @@ const ConsolidadoDevolucionesProveedores = () => {
     if (!totales) return null;
     const cantidadRegistros = registrosFiltrados.length;
     const tallosDevueltos = registrosFiltrados.reduce((sum, r) => sum + (Number(r.tallosDevueltos) || 0), 0);
+    const flete = registrosFiltrados.reduce((sum, r) => sum + (Number(r.flete) || 0), 0);
+    const fumigacion = registrosFiltrados.reduce((sum, r) => sum + (Number(r.fumigacion) || 0), 0);
+    const otros = registrosFiltrados.reduce((sum, r) => sum + (Number(r.otros) || 0), 0);
     const subtotal = registrosFiltrados.reduce((sum, r) => sum + (Number(r.subTotal) || 0), 0);
     const valorIVA = registrosFiltrados.reduce((sum, r) => sum + (Number(r.valorIVA) || 0), 0);
     const totalDevolucion = registrosFiltrados.reduce((sum, r) => sum + (Number(r.totalDevolucion) || 0), 0);
-    return { cantidadRegistros, tallosDevueltos, subtotal, valorIVA, totalDevolucion };
+    return {
+      cantidadRegistros,
+      tallosDevueltos,
+      flete,
+      fumigacion,
+      otros,
+      conceptos: flete + fumigacion + otros,
+      subtotal,
+      valorIVA,
+      totalDevolucion,
+    };
   }, [registrosFiltrados, totales]);
 
   const exportarExcel = () => {
@@ -143,6 +162,9 @@ const ConsolidadoDevolucionesProveedores = () => {
       'Tallos Devueltos': r.tallosDevueltos,
       'Precio Compra': r.precioCompra,
       Motivo: r.motivo,
+      Flete: r.flete,
+      'Fumigación': r.fumigacion,
+      Otros: r.otros,
       SubTotal: r.subTotal,
       'Tiene IVA': r.tieneIVA ? 'Sí' : 'No',
       'Valor IVA': r.valorIVA,
@@ -154,8 +176,9 @@ const ConsolidadoDevolucionesProveedores = () => {
     const colWidths = [
       { wch: 5 }, { wch: 30 }, { wch: 14 }, { wch: 12 }, { wch: 10 },
       { wch: 15 }, { wch: 22 }, { wch: 18 }, { wch: 12 }, { wch: 14 },
-      { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 14 },
-      { wch: 10 }, { wch: 14 }, { wch: 14 },
+      { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 12 },
+      { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 14 },
+      { wch: 14 },
     ];
     ws['!cols'] = colWidths;
 
@@ -271,7 +294,7 @@ const ConsolidadoDevolucionesProveedores = () => {
           ) : (
             <>
               {totalesFiltrados && (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 p-4 bg-violet-50/50 border-b border-violet-100">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 p-4 bg-violet-50/50 border-b border-violet-100">
                   <div className="bg-white rounded-lg p-3 text-center border border-violet-200">
                     <p className="text-xs text-gray-500 uppercase font-medium">Registros</p>
                     <p className="text-lg font-bold text-violet-700">{totalesFiltrados.cantidadRegistros}</p>
@@ -283,6 +306,10 @@ const ConsolidadoDevolucionesProveedores = () => {
                   <div className="bg-white rounded-lg p-3 text-center border border-violet-200">
                     <p className="text-xs text-gray-500 uppercase font-medium">SubTotal</p>
                     <p className="text-lg font-bold text-gray-800">{formatNum(totalesFiltrados.subtotal)}</p>
+                  </div>
+                  <div className="bg-white rounded-lg p-3 text-center border border-violet-200">
+                    <p className="text-xs text-gray-500 uppercase font-medium">Flete + Fumig. + Otros</p>
+                    <p className="text-lg font-bold text-sky-700">{formatNum(totalesFiltrados.conceptos)}</p>
                   </div>
                   <div className="bg-white rounded-lg p-3 text-center border border-violet-200">
                     <p className="text-xs text-gray-500 uppercase font-medium">Valor IVA</p>
@@ -334,6 +361,9 @@ const ConsolidadoDevolucionesProveedores = () => {
                         <td className={tdClass + ' text-right font-medium'}>{r.tallosDevueltos}</td>
                         <td className={tdClass + ' text-right'}>{formatNum(r.precioCompra)}</td>
                         <td className={tdClass + ' text-gray-600'}>{r.motivo || <span className="text-gray-400 italic">N/A</span>}</td>
+                        <td className={tdClass + ' text-right'}>{formatNum(r.flete)}</td>
+                        <td className={tdClass + ' text-right'}>{formatNum(r.fumigacion)}</td>
+                        <td className={tdClass + ' text-right'}>{formatNum(r.otros)}</td>
                         <td className={tdClass + ' text-right'}>{formatNum(r.subTotal)}</td>
                         <td className={tdClass + ' text-center'}>
                           <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${r.tieneIVA ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
@@ -378,6 +408,9 @@ const ConsolidadoDevolucionesProveedores = () => {
                       <span>Tallos Dev: <strong>{r.tallosDevueltos}</strong></span>
                       <span>Precio: <strong>{formatNum(r.precioCompra)}</strong></span>
                       <span>Motivo: <strong>{r.motivo || 'N/A'}</strong></span>
+                      <span>Flete: <strong>{formatNum(r.flete)}</strong></span>
+                      <span>Fumigación: <strong>{formatNum(r.fumigacion)}</strong></span>
+                      <span>Otros: <strong>{formatNum(r.otros)}</strong></span>
                       <span>SubTotal: <strong>{formatNum(r.subTotal)}</strong></span>
                       <span>IVA: <strong className={r.tieneIVA ? 'text-green-600' : 'text-gray-400'}>{r.tieneIVA ? 'Sí' : 'No'}</strong></span>
                       <span>Valor IVA: <strong>{formatNum(r.valorIVA)}</strong></span>

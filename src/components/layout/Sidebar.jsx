@@ -5,7 +5,7 @@ import {
   Users, Building, UserCheck, UserCog, Flower2, Sprout, Star, Package,
   Truck, UsersRound, Plane, BarChart3, ShoppingCart, CreditCard,
   FileText, Download, LayoutDashboard, ChevronLeft, ChevronRight, Home, Undo2,
-  Wallet, HandCoins, Menu, X, Trash2, ClipboardList, RefreshCw
+  Wallet, HandCoins, Menu, X, Trash2, ClipboardList, RefreshCw, AlertTriangle
 } from 'lucide-react';
 
 const Sidebar = ({ onModuleChange, currentModule, rutasPermitidas, cargandoPermisos }) => {
@@ -80,6 +80,7 @@ const Sidebar = ({ onModuleChange, currentModule, rutasPermitidas, cargandoPermi
     { id: 'planilla-despacho', label: 'Planilla Despacho', icon: <Plane className="w-5 h-5" />, category: 'informes', priority: 3 },
     { id: 'solicitud-muiscas', label: 'Solicitud Muiscas', icon: <Plane className="w-5 h-5" />, category: 'informes', priority: 3 },
     { id: 'gestion-legacy', label: 'Gestión Legacy', icon: <RefreshCw className="w-5 h-5" />, category: 'informes', priority: 3 },
+    { id: 'inconsistencias-moneda', label: 'Moneda vs Precios', icon: <AlertTriangle className="w-5 h-5" />, category: 'informes', priority: 3 },
 
     // VENTAS COMISIÓN
     {

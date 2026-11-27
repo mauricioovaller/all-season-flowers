@@ -57,6 +57,9 @@ try {
                 dpc.Tallos_Ramo,
                 dpc.TallosDevolucion,
                 dpc.MotivoDevolucion,
+                COALESCE(dpc.Flete, 0) AS Flete,
+                COALESCE(dpc.Fumigacion, 0) AS Fumigacion,
+                COALESCE(dpc.Otros, 0) AS Otros,
                 IF(dpc.IdUnidad = 4, 
                    ec.Cantidad * (dpc.Tallos_Ramo * IFNULL(dpc.Ramos_Caja, 1)), 
                    ec.Cantidad * IFNULL(dpc.Ramos_Caja, 1)
@@ -95,6 +98,9 @@ try {
         $tallosRamo,
         $tallosDevolucion,
         $motivoDevolucion,
+        $flete,
+        $fumigacion,
+        $otros,
         $tallosComprados,
         $precioCompra,
         $idPredio,
@@ -119,7 +125,10 @@ try {
             "idPredio" => $idPredio,
             "nombrePredio" => $nombrePredio,
             "tallosDevolucion" => $tallosDevolucion ?: 0,
-            "motivo" => $motivoDevolucion ?: ""
+            "motivo" => $motivoDevolucion ?: "",
+            "flete" => floatval($flete ?: 0),
+            "fumigacion" => floatval($fumigacion ?: 0),
+            "otros" => floatval($otros ?: 0)
         ];
     }
 

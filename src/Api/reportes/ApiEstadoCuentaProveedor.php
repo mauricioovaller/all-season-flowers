@@ -72,17 +72,23 @@ try {
                       AND dpc.Anulado = 0
                 ), 0) AS valorCompra,
                 COALESCE((
-                    SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra)
+                    SELECT SUM(dc2.TallosDevolucion * dc2.Precio_Compra
+                               + COALESCE(dc2.Flete, 0)
+                               + COALESCE(dc2.Fumigacion, 0)
+                               + COALESCE(dc2.Otros, 0))
                     FROM SAS_DetProductoCompra dc2
                     WHERE dc2.IdEncabCompra = ec.IdEncabCompra
-                      AND dc2.TallosDevolucion > 0
+                      AND (dc2.TallosDevolucion > 0 OR dc2.Flete > 0 OR dc2.Fumigacion > 0 OR dc2.Otros > 0)
                       AND dc2.Anulado = 0
                 ), 0) AS valorDevolucion,
                 COALESCE((
                     SELECT SUM(dpago.ValorPago)
                     FROM SAS_DetPagoProveedor dpago
+                    INNER JOIN SAS_EncabPagoProveedor epago
+                            ON epago.IdEncabPagoProveedor = dpago.IdEncabPagoProveedor
                     WHERE dpago.IdEncabCompra = ec.IdEncabCompra
                       AND dpago.Anulado = 0
+                      AND epago.Anulado = 0
                 ), 0) AS valorPagado,
                 0 AS esLegacy
             FROM SAS_EncabCompra ec

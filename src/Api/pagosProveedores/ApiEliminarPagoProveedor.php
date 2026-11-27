@@ -64,6 +64,38 @@ try {
 
     $stmtUpdate->close();
 
+    // 3. Recalcular el campo Pago de los movimientos legacy incluidos en este
+    //    pago: al quedar el encabezado anulado dejan de contar como pagados.
+    //    (El detalle no se toca: se conserva el histórico de lo que se pagó y
+    //    todas las consultas de saldo validan epp.Anulado = 0.)
+    $sqlRecalcLegacy = "
+        UPDATE SAS_LegacyMovimientos leg
+        SET leg.Pago = COALESCE((
+            SELECT SUM(dpp.ValorPago)
+            FROM SAS_DetPagoProveedor dpp
+            INNER JOIN SAS_EncabPagoProveedor epp
+                    ON epp.IdEncabPagoProveedor = dpp.IdEncabPagoProveedor
+            WHERE dpp.IdEncabCompra = (-leg.IdLegacyMovimiento)
+              AND dpp.Anulado = 0
+              AND epp.Anulado = 0
+        ), 0)
+        WHERE leg.Tipo = 'P'
+          AND leg.IdLegacyMovimiento IN (
+              SELECT ABS(d.IdEncabCompra)
+              FROM SAS_DetPagoProveedor d
+              WHERE d.IdEncabPagoProveedor = ?
+          )";
+    $stmtRecalcLegacy = $enlace->prepare($sqlRecalcLegacy);
+    if (!$stmtRecalcLegacy) {
+        throw new Exception("Error preparando recálculo de movimientos legacy: " . $enlace->error);
+    }
+    $stmtRecalcLegacy->bind_param("i", $idPagoProveedor);
+    $stmtRecalcLegacy->execute();
+    if ($stmtRecalcLegacy->errno) {
+        throw new Exception("Error recalculando movimientos legacy: " . $stmtRecalcLegacy->error);
+    }
+    $stmtRecalcLegacy->close();
+
     $enlace->commit();
 
     echo json_encode([

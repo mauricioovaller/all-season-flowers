@@ -120,30 +120,54 @@ try {
     $stmtEnc->close();
 
     // 3. Actualizar cada detalle de producto (SAS_DetProductoCompra)
+    //    Se reciben TODAS las líneas de la compra (no solo las devueltas) para que
+    //    al editar una devolución se puedan poner en cero las líneas que ya no se
+    //    devuelven, incluidos Flete, Fumigación y Otros.
+    $hayTallos = false;
     foreach ($detalles as $det) {
         $idDetProducto = isset($det["idDetProducto"]) ? intval($det["idDetProducto"]) : 0;
         $tallosDevolucion = isset($det["tallosDevolucion"]) ? intval($det["tallosDevolucion"]) : 0;
         $motivo = $det["motivo"] ?? "";
 
+        // Conceptos que suman al valor de la devolución (moneda del documento)
+        $flete = isset($det["flete"]) ? floatval($det["flete"]) : 0;
+        $fumigacion = isset($det["fumigacion"]) ? floatval($det["fumigacion"]) : 0;
+        $otros = isset($det["otros"]) ? floatval($det["otros"]) : 0;
+
         if (!$idDetProducto) {
             throw new Exception("Detalle sin ID de producto válido");
         }
+        if ($tallosDevolucion < 0 || $flete < 0 || $fumigacion < 0 || $otros < 0) {
+            throw new Exception("Los tallos y los conceptos de la devolución no pueden ser negativos");
+        }
+        if ($tallosDevolucion > 0) {
+            $hayTallos = true;
+        }
 
-        // Actualizar solo los campos de devolución (no existen Flete, Fumigacion, Otros en compras)
+        // Actualizar los campos de devolución. El AND IdEncabCompra evita que un
+        // detalle de otra compra se modifique por error.
         $sqlUpdateDet = "UPDATE SAS_DetProductoCompra 
                          SET TallosDevolucion = ?, 
-                             MotivoDevolucion = ? 
-                         WHERE IdDetProducto = ?";
+                             MotivoDevolucion = ?,
+                             Flete = ?,
+                             Fumigacion = ?,
+                             Otros = ?
+                         WHERE IdDetProducto = ? AND IdEncabCompra = ?";
         $stmtDet = $enlace->prepare($sqlUpdateDet);
         if (!$stmtDet) {
             throw new Exception("Error preparando actualización de detalle: " . $enlace->error);
         }
-        $stmtDet->bind_param("isi", $tallosDevolucion, $motivo, $idDetProducto);
+        $stmtDet->bind_param("isddiii", $tallosDevolucion, $motivo, $flete, $fumigacion, $otros, $idDetProducto, $idCompra);
         $stmtDet->execute();
         if ($stmtDet->errno) {
             throw new Exception("Error actualizando detalle ID $idDetProducto: " . $stmtDet->error);
         }
         $stmtDet->close();
+    }
+
+    // Regla de negocio: debe existir al menos una línea con tallos devueltos
+    if (!$hayTallos) {
+        throw new Exception("Debe ingresar al menos un producto con tallos a devolver");
     }
 
     // Confirmar transacción

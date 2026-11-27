@@ -15,8 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 try {
-    // Consulta para obtener el último número de pago a proveedor
-    $query = "SELECT MAX(IdEncabPagoProveedor) as ultimoNumero FROM SAS_EncabPagoProveedor WHERE Anulado = 0";
+    // Consulta para obtener el último número de pago a proveedor.
+    // Se toma el máximo sobre TODOS los pagos (incluidos los anulados) para no
+    // reutilizar un número ya emitido: los anulados siguen visibles en la búsqueda.
+    $query = "SELECT MAX(IdEncabPagoProveedor) as ultimoNumero FROM SAS_EncabPagoProveedor";
 
     $result = $enlace->query($query);
 

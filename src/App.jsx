@@ -35,6 +35,7 @@ import ConsolidadoDevolucionesClientes from './pages/Reportes/ConsolidadoDevoluc
 import ConsolidadoDevolucionesProveedores from './pages/Reportes/ConsolidadoDevolucionesProveedores';
 import ConsolidadoIngresosRecibidos from './pages/Reportes/ConsolidadoIngresosRecibidos';
 import GestionLegacy from './pages/Reportes/GestionLegacy';
+import InconsistenciasMonedaPrecios from './pages/Reportes/InconsistenciasMonedaPrecios';
 import PedidosComision from './modules/ventasComision/pedidos/PedidosComision';
 import DevolucionesComision from './modules/ventasComision/devoluciones/DevolucionesComision';
 import CuentaCobro from './modules/ventasComision/cuentaCobro/CuentaCobro';
@@ -139,6 +140,8 @@ function App() {
         return <ConsolidadoIngresosRecibidos />;
       case 'gestion-legacy':
         return <GestionLegacy />;
+      case 'inconsistencias-moneda':
+        return <InconsistenciasMonedaPrecios />;
       case 'pedidos-comision':
         return <PedidosComision />;
       case 'devoluciones-comision':

@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Temporal local que usa scripts/build.mjs (evita el "Acceso denegado" de esbuild en %TEMP%)
+.tmp-build
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -48,14 +48,19 @@ try {
             dpc.TallosDevolucion AS TallosDevueltos,
             dpc.Precio_Compra AS PrecioCompra,
             COALESCE(dpc.MotivoDevolucion, '') AS Motivo,
+            COALESCE(dpc.Flete, 0) AS Flete,
+            COALESCE(dpc.Fumigacion, 0) AS Fumigacion,
+            COALESCE(dpc.Otros, 0) AS Otros,
             (dpc.TallosDevolucion * dpc.Precio_Compra) AS SubTotal,
             ec.IVA AS TieneIVA,
             IF(ec.IVA <> 0,
                dpc.TallosDevolucion * dpc.Precio_Compra * 0.19,
                0) AS ValorIVA,
             IF(ec.IVA <> 0,
-               dpc.TallosDevolucion * dpc.Precio_Compra * 1.19,
-               dpc.TallosDevolucion * dpc.Precio_Compra) AS TotalDevolucion
+               dpc.TallosDevolucion * dpc.Precio_Compra * 1.19
+                 + COALESCE(dpc.Flete, 0) + COALESCE(dpc.Fumigacion, 0) + COALESCE(dpc.Otros, 0),
+               dpc.TallosDevolucion * dpc.Precio_Compra
+                 + COALESCE(dpc.Flete, 0) + COALESCE(dpc.Fumigacion, 0) + COALESCE(dpc.Otros, 0)) AS TotalDevolucion
         FROM SAS_EncabCompra ec
         INNER JOIN GEN_Proveedores prov ON ec.IdProveedor = prov.IdProveedor
         INNER JOIN SAS_DetEmpaqueCompra dem ON ec.IdEncabCompra = dem.IdEncabCompra AND dem.Anulado = 0
@@ -68,7 +73,7 @@ try {
         WHERE ec.Anulado = 0
           AND ec.IdDevolucion IS NOT NULL
           AND ec.IdDevolucion > 0
-          AND dpc.TallosDevolucion > 0
+          AND (dpc.TallosDevolucion > 0 OR dpc.Flete > 0 OR dpc.Fumigacion > 0 OR dpc.Otros > 0)
           AND ec.FechaDevolucion BETWEEN ? AND ?
         ORDER BY ec.FechaDevolucion, ec.IdEncabCompra, dem.IdDetEmpaque, dpc.IdDetProducto
     ";
@@ -94,6 +99,9 @@ try {
         $tallosDevueltos,
         $precioCompra,
         $motivo,
+        $flete,
+        $fumigacion,
+        $otros,
         $subTotal,
         $tieneIVA,
         $valorIVA,
@@ -103,6 +111,9 @@ try {
     $registros = [];
     $totales = [
         'tallosDevueltos' => 0,
+        'flete' => 0,
+        'fumigacion' => 0,
+        'otros' => 0,
         'subtotal' => 0,
         'valorIVA' => 0,
         'totalDevolucion' => 0,
@@ -124,12 +135,18 @@ try {
             'tallosDevueltos' => $tallosDevueltos,
             'precioCompra' => $precioCompra,
             'motivo' => $motivo,
+            'flete' => floatval($flete),
+            'fumigacion' => floatval($fumigacion),
+            'otros' => floatval($otros),
             'subTotal' => $subTotal,
             'tieneIVA' => $tieneIVA,
             'valorIVA' => $valorIVA,
             'totalDevolucion' => $totalDevolucion
         ];
         $totales['tallosDevueltos'] += $tallosDevueltos;
+        $totales['flete'] += floatval($flete);
+        $totales['fumigacion'] += floatval($fumigacion);
+        $totales['otros'] += floatval($otros);
         $totales['subtotal'] += $subTotal;
         $totales['valorIVA'] += $valorIVA;
         $totales['totalDevolucion'] += $totalDevolucion;

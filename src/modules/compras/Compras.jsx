@@ -16,6 +16,7 @@ import {
     generarPDFOrdenCompra,
     anularCompra
 } from "../../services/compras/comprasService";
+import { analizarConcordanciaMoneda, extraerPreciosDeEmpaques, htmlAlertaMonedaPrecios } from "../../utils/monedaPrecios.js";
 
 // Función para fecha actual en formato ISO (YYYY-MM-DD)
 function todayISODate() {
@@ -454,6 +455,39 @@ export default function Compras() {
             });
 
             return;
+        }
+
+        // 2.5 Aviso NO bloqueante: ¿los precios del detalle concuerdan con la moneda?
+        //     Solo advierte; el usuario decide si continúa (ver utils/monedaPrecios.js).
+        //     El nombre de la moneda se resuelve del select por Id; si el encabezado
+        //     todavía trae una etiqueta de texto, se usa como nombre.
+        const monedaId = String(header.moneda ?? "");
+        const nombreMonedaEncabezado =
+            header.monedaNombre ||
+            datosSelect.monedas.find((m) => String(m.id) === monedaId)?.nombre ||
+            (/[a-z]/i.test(monedaId) ? monedaId : "");
+
+        const avisoMoneda = analizarConcordanciaMoneda({
+            monedaNombre: nombreMonedaEncabezado,
+            precios: extraerPreciosDeEmpaques(empaques, "precioCompra"),
+            contexto: "compra",
+        });
+
+        if (avisoMoneda.alerta) {
+            const respuestaAviso = await Swal.fire({
+                icon: "warning",
+                title: "Posible inconsistencia entre la moneda y los precios",
+                html: htmlAlertaMonedaPrecios(avisoMoneda),
+                showCancelButton: true,
+                confirmButtonText: "Continuar de todos modos",
+                cancelButtonText: "Revisar precios",
+                width: "560px",
+            });
+
+            if (!respuestaAviso.isConfirmed) {
+                console.log("Guardado cancelado por aviso de moneda/precios:", avisoMoneda.motivo);
+                return;
+            }
         }
 
         console.log("Validación pasada. Preparando datos...");
@@ -1120,6 +1154,11 @@ export default function Compras() {
                 tiposCompra={datosSelect.tiposCompra}
                 inputRefs={headerRefs}
             />
+            </fieldset>
+
+            {/* NOTA: la Orden de Compra queda FUERA del fieldset deshabilitado a
+                propósito: con la compra anulada el PDF sí se puede generar y sale
+                con la marca de agua "ANULADO". Los datos siguen en solo lectura. */}
 
             {/* SECCIÓN: ORDEN DE COMPRA - VERSIÓN SIMPLIFICADA */}
             <div className="bg-white rounded-lg md:rounded-xl shadow-sm md:shadow-md p-3 md:p-4">
@@ -1155,6 +1194,7 @@ export default function Compras() {
             </div>
 
             {/* Componente de empaques */}
+            <fieldset disabled={header.anulado} className="min-w-0 border-0 p-0 m-0">
             <CompraEmpaque
                 empaques={empaques}
                 onChangeEmpaques={handleEmpaquesChange}

@@ -12,6 +12,11 @@ import {
   obtenerUltimoNumeroPedido,
   generarPDFPedido,
 } from "../../../services/ventasComision/pedidosComisionService";
+import {
+  analizarConcordanciaMoneda,
+  extraerPreciosDeEmpaques,
+  htmlAlertaMonedaPrecios,
+} from "../../../utils/monedaPrecios.js";
 
 const datosMock = {
   clientes: [
@@ -324,6 +329,33 @@ export default function PedidosComision() {
       setErrors(errs);
       setShowErrors(true);
       return;
+    }
+
+    // Aviso NO bloqueante: ¿los precios del detalle concuerdan con la moneda?
+    // (misma lógica que Pedidos y Compras — ver utils/monedaPrecios.js)
+    const monedaId = String(header.idMoneda ?? "");
+    const nombreMonedaEncabezado =
+      (datosSelect.monedas || []).find((m) => String(m.id) === monedaId)?.nombre ||
+      (/[a-z]/i.test(monedaId) ? monedaId : "");
+
+    const avisoMoneda = analizarConcordanciaMoneda({
+      monedaNombre: nombreMonedaEncabezado,
+      precios: extraerPreciosDeEmpaques(empaques, "precioVenta", "productos"),
+      contexto: "pedido",
+    });
+
+    if (avisoMoneda.alerta) {
+      const respuestaAviso = await Swal.fire({
+        icon: "warning",
+        title: "Posible inconsistencia entre la moneda y los precios",
+        html: htmlAlertaMonedaPrecios(avisoMoneda),
+        showCancelButton: true,
+        confirmButtonText: "Continuar de todos modos",
+        cancelButtonText: "Revisar precios",
+        width: "560px",
+      });
+
+      if (!respuestaAviso.isConfirmed) return;
     }
 
     const datos = prepararDatosParaGuardar();

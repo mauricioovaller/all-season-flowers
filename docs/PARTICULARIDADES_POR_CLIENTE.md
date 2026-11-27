@@ -26,3 +26,13 @@ Registro central de las **funcionalidades y ajustes específicos por cliente** d
 Sin particularidades registradas hasta la fecha. **Completar esta sección** cuando se implementen ajustes específicos para Flagracol (recordar el patrón esquema-dirigido para no afectar a AllSeason).
 
 > ⚠️ Las funcionalidades marcadas como "solo AllSeason" (p. ej. Razones Sociales) **no deben ejecutarse ni configurarse en Flagracol**: los PHP compartidos detectan la ausencia de `GEN_RazonesSociales` / `IdRazonSocial` y usan automáticamente las constantes de `empresa.php` de Flagracol. En el frontend, el campo **"Empresa Emisora" no aparece** en el formulario de pedidos de Flagracol (se oculta en runtime cuando el API devuelve lista vacía).
+
+---
+
+## Funcionalidades compartidas (todos los clientes)
+
+Ajustes que aplican por igual a AllSeason y Flagracol porque el código es común. Se registran aquí para dejar constancia del alcance multi-cliente.
+
+| Funcionalidad | Descripción | Script SQL | Referencia |
+| --- | --- | --- | --- |
+| **Devoluciones Compras: Flete, Fumigación y Otros** | Cada línea devuelta puede llevar Flete, Fumigación y Otros; suman al valor de la devolución y al estado de cuenta del proveedor (también se alineó el estado de cuenta del cliente en Ventas). Sin IVA sobre los conceptos. | `scripts/SQL_DevolucionesCompras_Conceptos.sql` — **solo verificación**: ambas bases ya tienen `Flete`, `Fumigacion` y `Otros` en `SAS_DetProductoCompra`. No requiere ejecución. | AGENTS.md → "Devoluciones Compras — Flete, Fumigación y Otros (todos los clientes)" |

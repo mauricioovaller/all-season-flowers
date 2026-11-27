@@ -168,7 +168,7 @@ npm run build:nombrecliente
 ```
 
 Esto ejecutará:
-1. **Tests** (263 tests) — si fallan, el build se detiene
+1. **Tests** (458 tests) — si fallan, el build se detiene
 2. **Build de Vite** — genera la carpeta `dist/`
 
 ### 4.2. Verificar el resultado
@@ -278,11 +278,11 @@ Generar al menos un PDF de cada tipo y verificar que muestren:
 
 ```bash
 npm run dev                  # Desarrollo local
-npm test                     # Ejecutar 263 tests
+npm test                     # Ejecutar 458 tests
 npm run build                # Compilar (usa .env actual)
 npm run build:allseason      # Compilar para AllSeasonFlowers
 npm run build:flagracol      # Compilar para FlagracolSAS
-npm run build:no-test        # Compilar sin tests
+npx vite build               # Compilar sin tests (compilación rápida)
 ```
 
 ### Esquema de carpetas en el servidor

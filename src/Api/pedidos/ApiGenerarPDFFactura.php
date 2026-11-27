@@ -18,6 +18,25 @@ if (!function_exists('razon_social_columna_existe')) {
     function razon_social_de_pedido($enlace, $idEncabPedido): ?array { return null; }
     function razon_social_logo_absoluto($razonSocial): ?string { return null; }
 }
+
+// Marca de agua "ANULADO" (trait compartido en src/Api/helpers/marca_anulado.php).
+// Si la carpeta helpers/ no está desplegada, se define un trait inerte para que
+// el endpoint siga funcionando igual (documento sin marca).
+if (file_exists(__DIR__ . '/../helpers/marca_anulado.php')) {
+    require_once __DIR__ . '/../helpers/marca_anulado.php';
+}
+if (!trait_exists('MarcaAnuladoPDF')) {
+    trait MarcaAnuladoPDF
+    {
+        public function setDocumentoAnulado($valor)
+        {
+            return $this;
+        }
+        public function marcaAguaAnulado($texto = null, $tamanoFuente = null)
+        {
+        }
+    }
+}
 $enlace->set_charset("utf8mb4");
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
@@ -58,7 +77,8 @@ $sqlEncabezado = "SELECT
                     COALESCE(aer.NOMAEROLINEA, 'UNITED PARCEL SERVICE') AS aerolinea,
                     COALESCE(age.NOMAGENCIA, 'K&M Handling') AS agencia,
                     'ESTADOS UNIDOS' AS destino_pais,
-                    'FCA BOGOTA - COLOMBIA' AS incoterms
+                    'FCA BOGOTA - COLOMBIA' AS incoterms,
+                    enc.Anulado AS pedido_anulado
                 FROM
                     SAS_EncabPedido enc 
                 INNER JOIN GEN_Clientes cli ON enc.IdCliente = cli.IdCliente
@@ -90,7 +110,8 @@ $stmtEncabezado->bind_result(
     $aerolinea,
     $agencia,
     $destino_pais,
-    $incoterms
+    $incoterms,
+    $pedido_anulado
 );
 
 if (!$stmtEncabezado->fetch()) {
@@ -254,10 +275,15 @@ $ciudad_cliente = isset($partes_direccion[1]) ? trim($partes_direccion[1]) : '';
 // Clase PDF personalizada
 class PDF extends FPDF
 {
+    use MarcaAnuladoPDF;
+
     private $currentY;
 
     function Header()
     {
+        // Marca de agua "ANULADO" al fondo de la página (si el pedido está anulado)
+        $this->marcaAguaAnulado();
+
         global $fecha_factura, $numero_factura, $destino_pais, $po_cliente, $awb, $awb_hija, $awb_nieta;
         global $cliente_nombre, $direccion_linea1, $direccion_linea2, $telefono_cliente, $ciudad_cliente;
         global $aerolinea, $agencia;
@@ -405,6 +431,7 @@ class PDF extends FPDF
 
 // Crear PDF
 $pdf = new PDF('P', 'mm', 'Letter');
+$pdf->setDocumentoAnulado($pedido_anulado);
 $pdf->SetMargins(10, 10, 10);
 $pdf->AliasNbPages();
 $pdf->AddPage();

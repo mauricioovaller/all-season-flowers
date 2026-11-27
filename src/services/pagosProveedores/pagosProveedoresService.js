@@ -3,6 +3,34 @@ import { apiUrl } from '../../config/api.js';
 const API_URL = apiUrl('pagosProveedores');
 
 /**
+ * Indica si un pago a proveedor está anulado.
+ * El valor puede llegar como 1, "1", true o texto ("Anulado"), tanto en la
+ * búsqueda como al cargar el pago específico.
+ * @param {Object} pago - Pago a proveedor (o su encabezado)
+ * @returns {boolean} true si el pago está anulado
+ */
+export function esPagoAnulado(pago) {
+  if (!pago) return false;
+
+  const valor = pago.anulado ?? pago.Anulado;
+  if (valor === undefined || valor === null || valor === "") return false;
+
+  if (typeof valor === "boolean") return valor;
+  if (typeof valor === "string") {
+    const normalizado = valor.trim().toLowerCase();
+    return (
+      normalizado === "1" ||
+      normalizado === "true" ||
+      normalizado === "si" ||
+      normalizado === "sí" ||
+      normalizado === "anulado"
+    );
+  }
+
+  return Number(valor) === 1;
+}
+
+/**
  * Obtiene el último número de pago a proveedor
  * @returns {Promise<Object>} { success, ultimoNumero, siguienteNumeroFormateado, ... }
  */
